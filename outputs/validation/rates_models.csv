@@ -1,4 +1,4 @@
 rates_model,scheme,groups,paths,s10_0_pct,s_mort_pct,r_mort0_pct,vega_definition
 HW3 LMM (antithetic),antithetic,2048,4096,4.336568043896243,2.5,6.836568043896244,HW3: recalibration to parallel-shifted ATM normal-vol quotes (+/-1bp)
-team LMM,antithetic,2048,4096,4.47021302249834,2.3663550213979034,6.836568043896244,team: Parallel shift to 207 ATM normal-vol quotes followed by hybrid recalibration.
-team SMM,antithetic,2048,4096,4.47021302249834,2.3663550213979034,6.836568043896244,team: Parallel shift to 207 ATM normal-vol quotes followed by hybrid recalibration.
+team LMM,sobol_scrambles,1,4096,4.470213022498345,2.3663550213978986,6.836568043896244,team: Parallel shift to 207 ATM normal-vol quotes followed by hybrid recalibration.
+team SMM,sobol_scrambles,1,4096,4.470213022498345,2.3663550213978986,6.836568043896244,team: Parallel shift to 207 ATM normal-vol quotes followed by hybrid recalibration.

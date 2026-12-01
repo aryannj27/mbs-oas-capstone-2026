@@ -20,21 +20,21 @@
     },
     {
       "rates_model": "team LMM",
-      "scheme": "antithetic",
-      "groups": 2048,
+      "scheme": "sobol_scrambles",
+      "groups": 1,
       "paths": 4096,
-      "s10_0_pct": 4.47021302249834,
-      "s_mort_pct": 2.3663550213979034,
+      "s10_0_pct": 4.470213022498345,
+      "s_mort_pct": 2.3663550213978986,
       "r_mort0_pct": 6.836568043896244,
       "vega_definition": "team: Parallel shift to 207 ATM normal-vol quotes followed by hybrid recalibration."
     },
     {
       "rates_model": "team SMM",
-      "scheme": "antithetic",
-      "groups": 2048,
+      "scheme": "sobol_scrambles",
+      "groups": 1,
       "paths": 4096,
-      "s10_0_pct": 4.47021302249834,
-      "s_mort_pct": 2.3663550213979034,
+      "s10_0_pct": 4.470213022498345,
+      "s_mort_pct": 2.3663550213978986,
       "r_mort0_pct": 6.836568043896244,
       "vega_definition": "team: Parallel shift to 207 ATM normal-vol quotes followed by hybrid recalibration."
     }
@@ -61,5 +61,5 @@
     "turn_season": 0.007904414479275292,
     "refi_season": 0.021494660652030838
   },
-  "runtime_seconds": 924.3346583843231
+  "runtime_seconds": 723.3413145542145
 }
