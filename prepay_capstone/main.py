@@ -1,12 +1,12 @@
 """Capstone (prepayment modeling, Aryan Jha): empirical calibration, validation and pass-through sensitivities,
 run on every rates model of the team.
 
-Run (from the capstone folder):
-  python -m prepay_capstone.main                          HW3 LMM only (~8 min, 2048 antithetic pairs)
-  python -m prepay_capstone.main --handoff <folder>       + team LMM / SMM CSV handoff (2048 antithetic Sobol pairs)
-  python -m prepay_capstone.main --rates data/rates       + team LMM / SMM files <model>_<scenario>.npz (Sobol)
-  python -m prepay_capstone.main --sobol 10 2048          + HW3 LMM on scrambled Sobol paths (self-test, ~15 min)
-  python -m prepay_capstone.main --quick                  128 pairs, small Sobol self-test (4 x 256), for testing
+Run (from the repository root):
+  python -m prepay_capstone.main                                                   HW3 LMM only (~8 min)
+  python -m prepay_capstone.main --rates capstone_mbs_path_handoff --models LMM,SMM   + team LMM / SMM (~15 min)
+  python -m prepay_capstone.main --sobol 10 2048     + HW3 LMM on scrambled Sobol paths (self-test)
+  python -m prepay_capstone.main --quick             128 pairs and a small Sobol self-test, for testing
+--rates accepts the team CSV handoff (one folder per scramble, or scramble_<k>/ subfolders) or .npz scramble files.
 
 Pipeline
   1. calibrate   C (HW3 control, unchanged), E1 (S-curve refit), E2 (joint refit + component seasoning) to HW1 data
@@ -16,8 +16,9 @@ Pipeline
                  prepayment-parameter sensitivities
   5. sweep       per rates model: sensitivities to turnover and to the refinance response lambda (CPR_max) against
                  refi incentive (HW3 final-figure frozen-path translations)
-  6. WAC sweep   price, DV01 and parallel Vega01 from discount to premium (WAC 4-10%, 1.25% strip), every rates model
+  6. WAC sweep   price, DV01 and parallel Vega01 from discount to premium (WAC 4.5-9.5%, 1.25% strip), every rates model
   7. compare     rates model x prepayment model table (outputs/valuation/rates_x_prepay.csv)
+IO/PO/PT prepayment-parameter risk and the scramble check are separate modules (strip_prepay_risk, scramble_check).
 """
 from __future__ import annotations
 
@@ -287,13 +288,13 @@ def main(n_pairs: int | None = None, n_rep: int = 200, rates_dir: str | None = N
     if sobol:
         sb = PX.SobolHW3Bank(ctx, R=sobol[0], N=sobol[1])
         banks[sb.label] = (sb, OUT / "valuation" / slug(sb.label), f"HW3 LMM, {sobol[0]} Sobol scrambles x {sobol[1]} paths")
-    if handoff:                                                          # team CSV handoff (antithetic Sobol pairs)
+    if handoff:                                                          # team CSV handoff (alias of --rates)
         for m in rates_models:
             hb = PX.HandoffBank(Path(handoff), m, cfg, r_mort0, cache=ROOT / "data" / "rates_handoff")
             banks[hb.label] = (hb, OUT / "valuation" / slug(hb.label), hb.describe_paths())
     if rates_dir:
         for m in rates_models:
-            if PX.is_handoff(rates_dir):                                 # team CSV handoff (antithetic Sobol pairs)
+            if PX.is_handoff(rates_dir):                                 # team CSV handoff (Sobol scrambles)
                 nb = PX.HandoffBank(Path(rates_dir), m, cfg, r_mort0, cache=ROOT / "data" / "rates_handoff")
                 desc = nb.describe_paths()
             else:                                                        # .npz scramble files
@@ -325,10 +326,10 @@ def main(n_pairs: int | None = None, n_rep: int = 200, rates_dir: str | None = N
     if sobol:
         checks.append(sampling_invariance(risks[hw3.label], risks["HW3 LMM (Sobol)"]))
     pd.DataFrame(checks).to_csv(OUT / "validation" / "checks_summary.csv", index=False)
-    from .wac_run import fig_wac                                         # WAC sweep, all rates models (team request)
-    wac = pd.concat([V.wac_sweep(bank, {LABELS[k]: models[k] for k in SWEEP_MODELS}) for bank, _, _ in banks.values()], ignore_index=True)
+    from . import wac_sweep as W                                         # WAC sweep, all rates models (team request)
+    wac = pd.concat([V.wac_sweep(bank, {LABELS[k]: models[k] for k in W.MODELS}) for bank, _, _ in banks.values()], ignore_index=True)
     wac.to_csv(OUT / "valuation" / "wac_sweep.csv", index=False)
-    fig_wac(wac, OUT / "valuation" / "wac_sweep.png")
+    W.figure(wac, OUT / "valuation" / "wac_sweep.png")
     cmp = compare_table(risks, senss)
     cmp.to_csv(OUT / "valuation" / "rates_x_prepay.csv", index=False)
     if len(banks) > 1:
@@ -359,8 +360,8 @@ def main(n_pairs: int | None = None, n_rep: int = 200, rates_dir: str | None = N
 if __name__ == "__main__":
     ap = argparse.ArgumentParser()
     ap.add_argument("--quick", action="store_true", help="128 pairs, 20 recovery replications, Sobol self-test 4 x 256")
-    ap.add_argument("--rates", default=None, help="folder with <model>_<scenario>.npz files from the rates engine")
-    ap.add_argument("--handoff", default=None, help="team CSV handoff folder (<model>/<scenario>/Dp,Dm,Sp,Sm,s10_0.csv)")
+    ap.add_argument("--rates", default=None, help="team path handoff folder (CSV) or folder of <model>_<scenario>.npz scramble files")
+    ap.add_argument("--handoff", default=None, help="same as --rates for a CSV handoff folder (kept for compatibility)")
     ap.add_argument("--models", default="LMM,SMM", help="rates models to load from --rates / --handoff (comma separated)")
     ap.add_argument("--sobol", nargs=2, type=int, default=None, metavar=("R", "N"), help="HW3 LMM on R Sobol scrambles x N paths")
     a = ap.parse_args()

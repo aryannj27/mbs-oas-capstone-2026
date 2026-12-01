@@ -9,7 +9,9 @@ this is exactly HW3's pair_stats; for scrambled Sobol it is the across-scramble 
 Differences (DV01, vega, prepayment bumps) are formed path by path and then grouped, so common random numbers carry
 through both schemes.
 
-External file format (spec sent to A. Chatterjee, one .npz per model x scenario, e.g. SMM_base.npz):
+Team path handoff (A. Chatterjee): CSV folders <model>/<scenario>/{Dp,Dm,Sp,Sm,s10_0}.csv in HW3 PathSet layout, one
+handoff per Sobol scramble (several scrambles as scramble_<k>/ subfolders); loaded by HandoffBank.
+Alternative .npz format (report/chatterjee_interface.pdf; one file per model x scenario, e.g. SMM_base.npz):
   D (R, N, 361)  deflator 1/B(t_m) on the spot numeraire, t_m = m/12      S10 (R, N, 360)  rolling 10Y par rate, m = 1..360
   s10_0 ()       10Y par rate at t = 0                                    meta  JSON string: model, scenario,
   P0 (361,)      optional: P(0, t_m) of the model's curve                       scramble_seeds, N, R, s10 convention

@@ -15,7 +15,7 @@ The project extends the Homework 3 OAS machine without changing it. `hw3_baselin
 
 ## Setup
 
-Python 3.10+ with `numpy`, `scipy`, `pandas`, `matplotlib` and `pytest`. Run every command from the repository root.
+Python 3.10+; `pip install -r requirements.txt`. Run every command from the repository root.
 
 The team rate paths (`capstone_mbs_path_handoff/`, 573 MB) are not in the repository. Put the folder in the repository root to rerun the team-model results. The HW3 LMM results and the unit tests run without it.
 

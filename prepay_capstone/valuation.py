@@ -5,7 +5,7 @@ simulator, the cash-flow engine (`cashflows.mortgage_cashflows`), the synthetic-
 the 12 saved vega recalibrations (`config/vega_models`).  New: the CPR function (`model.cpr_paths`, nests HW3) and
 the rates-path layer (`paths_ext`), so the same code values the pass-through on
   * the HW3 LMM, antithetic pairs (control engine; reproduces HW3 to machine precision),
-  * the team's LMM and co-terminal SMM, scrambled Sobol paths delivered as .npz files (A. Chatterjee),
+  * the team's LMM and co-terminal SMM on scrambled Sobol paths (A. Chatterjee's path handoff),
   * the HW3 LMM on scrambled Sobol paths (self-test of the external code path).
 Estimates are means of group means with across-group standard errors (pairs or scrambles; see paths_ext).
 """
@@ -182,34 +182,6 @@ def incentive_sweep(bank: Bank, models: dict, cc_grid=None, dur_bump=None) -> pd
             rows.append(row)
             del v0, vu, vd
         del ps, pu, pdn
-    return pd.DataFrame(rows)
-
-
-def wac_sweep(bank: Bank, models: dict, wac_grid=None, servicing=None, s_fixed: dict | None = None) -> pd.DataFrame:
-    """WAC sweep on fixed paths (team request): the rate paths, curve, vol calibration, OAS and the servicing/g-fee
-    strip (WAC - coupon = 1.25%, HW3's 7.25/6.00 stack) are held constant; only the note rate moves, so the
-    pass-through goes from discount (low WAC, out-of-the-money option) to premium (high WAC, in-the-money).
-    OAS: each model's own base OAS (price 100 at the HW3 WAC on the base curve), as in the incentive sweep.
-    Per point: price, DV01 (synthetic-par +/-1bp sets), parallel Vega01 (vol +/-1bp sets), WAL, lifetime CPR."""
-    cfg = bank.cfg
-    servicing = cfg.note_rate - cfg.investor_coupon if servicing is None else servicing
-    wac_grid = np.round(np.arange(0.0400, 0.10001, 0.0025), 6) if wac_grid is None else wac_grid
-    s_fixed = s_fixed or {lab: ExtValuation(bank.base, cfg, p).oas(cfg.market_price)[0] for lab, p in models.items()}
-    r0 = bank.base.s10_0 + bank.base.s_mort
-    hb = bank.bump / 1e-4
-    rows = []
-    for wac in wac_grid:
-        kw = dict(wac=float(wac), coupon=float(wac - servicing))
-        for label, p in models.items():
-            s = s_fixed[label]
-            v0 = ExtValuation(bank.base, cfg, p, **kw)
-            P0, se0 = v0.value(s)
-            dv01, dv01_se = diff_stats(ExtValuation(bank.par_dn, cfg, p, **kw), ExtValuation(bank.par_up, cfg, p, **kw), s, 2 * hb)
-            vega, vega_se = diff_stats(ExtValuation(bank.vol_up, cfg, p, **kw), ExtValuation(bank.vol_dn, cfg, p, **kw), s, 2.0)
-            rows.append(dict(rates_model=bank.label, model=label, wac_pct=100 * wac, coupon_pct=100 * (wac - servicing),
-                             incentive0_bp=1e4 * (wac - r0), oas_bp=1e4 * s, price=P0, price_se=se0, dv01=dv01, dv01_se=dv01_se,
-                             eff_duration=dv01 / (P0 * 1e-4), vega01_parallel=vega, vega01_se=vega_se,
-                             WAL=v0.wal(), lifetime_cpr_pct=100 * v0.lifetime_cpr()))
     return pd.DataFrame(rows)
 
 

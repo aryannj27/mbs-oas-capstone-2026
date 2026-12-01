@@ -125,3 +125,13 @@ def test_npz_roundtrip_and_mortgage_spread(tmp_path):
     with pytest.raises(ValueError):
         np.savez(tmp_path / "BAD_base.npz", D=D[..., :-1], S10=S, s10_0=0.04)
         PX.load_npz(tmp_path / "BAD_base.npz", 0.068)
+
+
+def test_group_stats_single_scramble_has_no_se():
+    """Sobol points are not i.i.d.: one scramble gives a point estimate only; SE comes from independent groups."""
+    from prepay_capstone.paths_ext import group_stats
+    x = np.arange(8, dtype=float)
+    m, se = group_stats(x, np.zeros(8, int), 1)
+    assert m == pytest.approx(3.5) and np.isnan(se)
+    m, se = group_stats(x, np.repeat([0, 1], 4), 2)
+    assert m == pytest.approx(3.5) and se == pytest.approx(2.0)   # group means 1.5, 5.5 -> sd 2.83 / sqrt(2)

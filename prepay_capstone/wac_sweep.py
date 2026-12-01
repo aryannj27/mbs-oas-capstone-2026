@@ -74,7 +74,7 @@ def main(rates_dir=None, models=("LMM", "SMM"), n_pairs=None):
 
 if __name__ == "__main__":
     ap = argparse.ArgumentParser()
-    ap.add_argument("--rates", default=None)
+    ap.add_argument("--rates", default=None, help="team path handoff folder; omit for the HW3 LMM only")
     ap.add_argument("--models", default="LMM,SMM")
     a = ap.parse_args()
     main(a.rates, tuple(m for m in a.models.split(",") if m))

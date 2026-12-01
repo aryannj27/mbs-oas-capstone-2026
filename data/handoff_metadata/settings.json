@@ -1,0 +1,12 @@
+{
+  "valuation_date": "2026-08-31",
+  "antithetic_pairs": 2048,
+  "total_paths": 4096,
+  "sampling": "Common scrambled Sobol points with a 30Y Brownian bridge and antithetic partners",
+  "path_seed": 20261116,
+  "months": 360,
+  "swap_tenor_years": 10,
+  "swap_fixed_payment_frequency": "annual",
+  "curve_shock": "Parallel shift to the 60 synthetic semiannual par quotes. Preserve the relative 30Y\u201350Y tail.",
+  "vol_shock": "Parallel shift to 207 ATM normal-vol quotes followed by hybrid recalibration."
+}
