@@ -1,46 +1,54 @@
-# MBS OAS capstone: prepayment modeling (Aryan Jha)
+# MBS OAS Capstone: rates-model and prepayment-model risk in agency pass-throughs, IOs and POs
 
-**Topic.** Empirical calibration of the HW3 four-factor prepayment model to the HW1 Recursion data, a seasoning extension the data supports, and pass-through sensitivities to the refinance response λ (CPR_max) and to turnover against refi incentive. Every rates model in the team (HW3 LMM, plus A. Chatterjee's LMM and co-terminal SMM) is run on common draws.
+**Team:** Aryan Chatterjee (rates engine), Aryan Jha (prepayment model), Nav Pathak (IO/PO strips)
+**Course:** MBS, Fordham Gabelli MS Quantitative Finance, Fall 2026
+**Valuation date:** 2026-08-31
+**Milestone 2 report:** `report/milestone2/milestone2_team.pdf`
+
+The project extends the Homework 3 OAS machine without changing it. `hw3_baseline/` is the HW3 code exactly as submitted; it is imported, never edited, and is the control for every comparison. Each team member adds a separate component.
+
+| Component | Owner | Location | What it does |
+|---|---|---|---|
+| Rates engine: LMM and co-terminal SMM | Aryan Chatterjee | path handoff (see below); engine code to be added for the final package | LMM and co-terminal SMM calibrated to 207 ATM SOFR swaption quotes with a hybrid Monte Carlo method; five path sets per model (base, curve ±1bp, vol ±1bp with recalibration) on common scrambled Sobol points |
+| Prepayment model | Aryan Jha | `prepay_capstone/` | HW3 prepayment model calibrated to HW1 Recursion data with a seasoning extension; validation; pass-through valuation, risk and prepayment-parameter sensitivities on every rates model |
+| IO/PO strips | Nav Pathak | `io_po/` | IO and PO strips on the shared paths and prepayment model: price, DV01, Vega01 and swaption vega-hedge notionals across a WAC sweep, LMM vs SMM |
+
+## Setup
+
+Python 3.10+ with `numpy`, `scipy`, `pandas`, `matplotlib` and `pytest`. Run every command from the repository root.
+
+The team rate paths (`capstone_mbs_path_handoff/`, 573 MB) are not in the repository. Put the folder in the repository root to rerun the team-model results. The HW3 LMM results and the unit tests run without it.
 
 ## How to run
 
-Run from this folder:
+| Command | What it does | Time |
+|---|---|---|
+| `python -m pytest -q` | Unit tests | seconds |
+| `python -m prepay_capstone.main --rates capstone_mbs_path_handoff --models LMM,SMM` | Calibration, validation, pass-through risk and incentive sweeps on the HW3 LMM, team LMM and team SMM | ~15 min |
+| `python -m prepay_capstone.main` | Same, HW3 LMM only (no handoff needed) | ~8 min |
+| `python -m prepay_capstone.wac_sweep --rates capstone_mbs_path_handoff` | Pass-through WAC sweep: price, duration, Vega01 | ~4 min |
+| `python -m prepay_capstone.strip_prepay_risk --rates capstone_mbs_path_handoff` | Prepayment-parameter risk of IO, PO and PT across WAC | ~1.5 min |
+| `python -m io_po.wac_sweep --rates capstone_mbs_path_handoff` | IO/PO WAC sweep and checks | ~1.5 min |
+| `python -m io_po.hedge` | IO/PO swaption vega-hedge notionals and LMM−SMM discrepancy | seconds |
+| `python examples/io_po_example.py --rates capstone_mbs_path_handoff --model SMM` | Minimal IO/PO pricing example (IO + PO = PT check) | seconds |
+| `python -m prepay_capstone.scramble_check` | Scramble test of the largest LMM−SMM hedge gap (stand-in on the HW3 LMM; plug in the team simulator for the 200-scramble run) | ~12 min |
 
-| Command | What it does |
+## Repository layout
+
+| Path | Contents |
 |---|---|
-| `python -m prepay_capstone.main` | HW3 LMM only, 2048 antithetic pairs (about 8 minutes) |
-| `python -m prepay_capstone.main --rates data/rates --models LMM,SMM` | Adds the team's LMM and SMM path files (Sobol) |
-| `python -m prepay_capstone.main --sobol 10 2048` | Adds the HW3 LMM on 10 Sobol scrambles × 2048 paths: the self-test of the Sobol code path |
-| `python -m prepay_capstone.main --quick` | Test run: 128 pairs and a 4 × 256 Sobol self-test |
-| `python -m pytest -q` | Unit tests |
-
-## Rates-path interface
-
-The full spec is `report/chatterjee_interface.pdf`.
-
-- **Files:** one `.npz` per model and scenario, named `<model>_<scenario>.npz`. Scenarios are `base`, `curve_up`, `curve_dn`, `vol_up` and `vol_dn`.
-- **Arrays in each file:**
-  - `D` (R, N, 361): deflator 1/B(t_m)
-  - `S10` (R, N, 360): rolling 10Y par swap rate
-  - `s10_0`: the 10Y par rate at t = 0
-  - `meta`: JSON with model, scenario, scramble seeds and conventions
-  - `P0` (361,): the model's curve; optional
-- **Statistics:** means of the per-scramble means, with standard errors across scrambles. HW3's antithetic pairs go through the same code, with one group per pair.
-- **Mortgage rate:** R_mort = S10 + s, where s is set for each rates model so that R_mort(0) equals HW3's 6.8366%.
-- **Format example:** `data/rates_format_example/HW3LMM_*.npz` holds the HW3 LMM on 2 × 64 Sobol paths, written in exactly this format.
-
-## Folders
-
-| Folder | Contents |
-|---|---|
-| `hw3_baseline/` | HW3 machine, unchanged; imported and never edited. This is the control. |
-| `prepay_capstone/` | New components only (see below) |
-| `data/` | HW1 Recursion query CSVs (`hw1_recursion/`), the HW1 Bloomberg workbook (`hw1_bloomberg/`) and the rates-file format example (`rates_format_example/`) |
-| `config/` | `prepay_params_capstone.csv` (fitted parameters for every variant), `capstone_run_config.json` (data, weights, bumps, rates models, seeds) |
-| `outputs/calibration/` | Fitted parameters with standard errors, RMSE by data set, point-by-point fits, figures |
-| `outputs/validation/` | `checks_summary.csv` (V1–V6 and R1–R5 for each rates model), with the detail behind each check |
-| `outputs/valuation/` | HW3 LMM results: `risk_table.csv`, `prepay_sensitivities_base.csv`, `incentive_sweep.csv`/`.png`. One subfolder per additional rates model. `rates_x_prepay.csv`/`.png` compare across rates models. |
-| `report/` | Milestone 2 note, its build script, and the rates-interface spec |
+| `hw3_baseline/` | HW3 OAS machine, unchanged (control) |
+| `prepay_capstone/` | Prepayment component (modules listed below) |
+| `io_po/` | IO/PO component: `wac_sweep.py` (sweep and checks), `hedge.py` (vega-hedge notionals) |
+| `examples/` | IO/PO usage example |
+| `config/` | Fitted prepayment parameters for every variant; run configuration |
+| `data/` | HW1 Recursion query CSVs and the HW1 Bloomberg workbook |
+| `outputs/calibration/` | Fitted parameters with standard errors, RMSE by data set, figures |
+| `outputs/validation/` | All checks (`checks_summary.csv`), rates-path acceptance, parameter recovery, data reconciliation |
+| `outputs/valuation/` | Pass-through risk by rates model and prepayment model, incentive and WAC sweeps, prepayment-parameter risk, scramble check |
+| `outputs/io_po/` | IO/PO sweep, hedge notionals, LMM−SMM gaps, checks and figures |
+| `report/milestone2/` | Milestone 2 report: PDF, LaTeX source and figures |
+| `report/chatterjee_interface.pdf` | Specification of the rates-path interface |
 | `tests/` | Unit tests |
 
 Modules in `prepay_capstone/`:
@@ -50,20 +58,15 @@ Modules in `prepay_capstone/`:
 | `data_hw1.py` | HW1 targets, filters and metric definitions |
 | `model.py` | Extended CPR function; nests HW3 exactly |
 | `calibrate.py` | Weighted least squares; variants C, E1, E2 |
-| `validate.py` | Checks V1–V5 and R1–R5 |
-| `paths_ext.py` | Rates-path layer: antithetic or Sobol paths, `.npz` loader, Sobol + Brownian-bridge generator |
-| `valuation.py` | Pricing, risk and sensitivities on any rates model |
-| `main.py` | `main()` entry point |
+| `validate.py` | Calibration checks V1–V5; rates-path acceptance R1–R5 |
+| `paths_ext.py` | Rates-path layer: HW3 antithetic paths, team handoff (CSV), Sobol scrambles; across-scramble statistics |
+| `valuation.py` | Pricing, OAS, DV01, Vega01, prepayment sensitivities, incentive and WAC sweeps; IO/PO cash-flow schedule |
+| `wac_sweep.py`, `strip_prepay_risk.py`, `scramble_check.py` | Pass-through WAC sweep; IO/PO/PT prepayment-parameter risk; scramble test |
+| `main.py` | Pipeline entry point |
 
-## Model variants
+## Models and conventions
 
-- **C (control):** HW3 model and its synthetic-panel parameters, unchanged.
-- **E1:** HW3 functional form, with (CPR_turn, CPR_max, I*, γ) refitted to the HW1 FNM30 S-curve. β = 0.
-- **E2:** joint refit to the S-curve plus the turnover and refinance seasoning curves. It replaces the single 30-month ramp with a turnover ramp that has a floor (f_t, M_t) and a separate refinance ramp (M_r). HW3 is the special case f_t = 0, M_t = M_r = 30.
-
-## Units
-
-- Rates are decimals.
-- Prices are points per 100 of face.
-- DV01 is points per 100 per 1 bp of synthetic par rate.
-- Vega01 is points per 100 per 1 normal-vol bp along the parallel quote direction.
+- **Prepayment models.** C is the HW3 model with its synthetic-panel parameters (baseline only). E1 refits the HW3 form to the HW1 FNM30 S-curve. E2 adds separate turnover and refinance seasoning ramps and is the main model.
+- **Mortgage rate.** R_mort = S10 + s. The team paths use an annual 30/360 10Y swap rate, so s is set per rates model to give R_mort(0) = 6.8366% (the HW3 value) in every model.
+- **Statistics.** HW3 LMM paths are pseudo-random antithetic pairs; their standard errors come from the pairs. Team paths are scrambled Sobol points, which are not independent; errors come from independent scrambles only, and single-scramble results are point estimates.
+- **Units.** Rates are decimals; prices are points per 100 face; DV01 is points per 100 per 1bp of synthetic par rate; Vega01 is points per 100 per 1bp of normal vol.
