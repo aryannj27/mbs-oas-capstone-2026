@@ -1,0 +1,35 @@
+........                                                                 [100%]
+==================================== PASSES ====================================
+=========================== short test summary info ============================
+PASSED sofr_curve/tests/test_bspline_basis.py::test_partition_of_unity_and_integral
+PASSED sofr_curve/tests/test_calibration_synthetic.py::test_end_to_end_synthetic_calibration
+PASSED sofr_curve/tests/test_curve.py::test_constant_forward_discount_and_join
+PASSED sofr_curve/tests/test_dates.py::test_daycounts_and_schedule
+PASSED sofr_curve/tests/test_fedfunds_frontend.py::test_synthetic_effr_recovery
+PASSED sofr_curve/tests/test_merton_inference.py::test_merton_inference_runs_and_respects_fixed_scalar_mpr
+PASSED sofr_curve/tests/test_penalties.py::test_penalty_null_spaces
+PASSED sofr_curve/tests/test_swap_pricer.py::test_swap_par_rate_and_jacobian
+
+Historical CSV integration validation (September 13, 2026)
+===========================================================
+
+The runtime did not include pytest, so all ten test functions were also invoked
+directly. All ten passed, including the two new historical-data tests:
+
+- test_csv_market_data.py::test_uploaded_histories_build_may_1_snapshot
+- test_sofr_futures_partial.py::test_started_future_separates_realized_and_remaining_factors
+
+Full historical calibration checks:
+
+- 2026-05-01: PASS; active SFRH26; 44 realized days; 47 remaining days.
+- 2026-09-01: PASS; active SFRM26; 76 realized days; 15 remaining days.
+- The time-zero forward matched the corresponding overnight SOFR observation
+  within 0.000001 basis point on both dates.
+- `python main.py` completed and wrote the May 1 curve state, monthly curve grid,
+  input diagnostics, and PNG charts.
+
+IDE entry-point smoke test (September 13, 2026)
+-------------------------------------------------
+PASS: python main.py completed the full synthetic calibration workflow.
+PASS: output/synthetic_curve_state.json was created.
+PASS: main.main is importable and callable.

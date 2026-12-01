@@ -1,0 +1,96 @@
+\documentclass[10pt]{article}
+\usepackage[margin=0.7in,top=0.75in,headsep=8pt,footskip=18pt]{geometry}
+\usepackage[T1]{fontenc}\usepackage{mathpazo}\usepackage[scaled=0.9]{helvet}\usepackage{microtype}
+\usepackage{booktabs,tabularx,amsmath,array,titlesec,enumitem,fancyhdr,xcolor}
+\usepackage[most]{tcolorbox}\usepackage{needspace}
+\definecolor{navy}{HTML}{1F3A5F}\definecolor{accent}{HTML}{B5651D}\definecolor{band}{HTML}{EEF2F7}
+\usepackage[colorlinks,linkcolor=navy,urlcolor=navy]{hyperref}
+\titleformat{\section}{\sffamily\large\bfseries\color{navy}}{\thesection}{0.6em}{}[{\color{navy}\titlerule[0.5pt]}]
+\titlespacing*{\section}{0pt}{8pt}{3pt}
+\pagestyle{fancy}\fancyhf{}
+\lhead{\sffamily\footnotesize\color{navy}Capstone integration --- rate paths for the prepayment sensitivities}
+\rhead{\sffamily\footnotesize\color{navy}A. Jha \textrightarrow{} A. Chatterjee}
+\cfoot{\sffamily\footnotesize\thepage}\renewcommand{\headrulewidth}{0.4pt}
+\setlength{\parskip}{3pt}\setlength{\parindent}{0pt}
+\setlist{nosep,leftmargin=14pt}
+\begin{document}
+\thispagestyle{plain}
+{\sffamily\color{navy}\Large\bfseries Path Interface: LMM / SMM $\rightarrow$ Prepayment Sensitivities}\\[3pt]
+{\sffamily\small From Aryan Jha to Aryan Chatterjee \textbullet{} MBS OAS capstone \textbullet{} valuation date 2026-08-31 \textbullet{} written against your draft of 27 Nov 2026}\\[-4pt]
+{\color{accent}\rule{\textwidth}{1.2pt}}
+
+\begin{tcolorbox}[colback=band,colframe=navy,boxrule=0.6pt,arc=2pt,left=4pt,right=4pt,top=2pt,bottom=2pt,
+  title={\sffamily\bfseries Summary},fonttitle=\small,coltitle=white,colbacktitle=navy]
+\small
+From \textbf{both} of your calibrated models (LMM and co-terminal SMM), I need \textbf{5 path sets each}: base, curve $\pm$1bp and vol $\pm$1bp.
+Each set holds two monthly series per path: the spot-measure \textbf{deflator} $D(0,t_m)=1/B(t_m)$ and the \textbf{rolling 10Y par swap rate} $S_{10}(t_m)$.
+All sets should use the same scrambled Sobol draws, as you already do across models in \S8 of your paper. I run my three prepayment models (C / E1 / E2) on every set.
+This gives the rates-model $\times$ prepayment-model comparison on common shocks, using your monthly simulator (Appendix D) as it is.
+In return you get the prepayment model (\texttt{model.py} and the parameter CSV) and a results table per rates model.
+\end{tcolorbox}
+
+\section{What each path set must contain}
+\small
+\begin{tabularx}{\textwidth}{@{}l l X@{}}
+\toprule
+Array & Shape & Definition \\
+\midrule
+\texttt{D} & $(R, N, 361)$ & $D(0,t_m) = 1/B(t_m)$ on your rolling spot numeraire (Appendix C.1), $t_m = m/12$, $m=0,\dots,360$, so $D(0,0)=1$. Between roll dates, $B(t_m)$ uses $P(t_m,T_m)$ from your interpolation rule (4.1). \\
+\texttt{S10} & $(R, N, 360)$ & Rolling spot-starting 10Y par swap rate at $t_m$, $m = 1,\dots,360$, from the path's curve at $t_m$ only. This is the same quantity your one-touch digital monitors (\S8.2), and it is a decimal. \\
+\texttt{s10\_0} & scalar & $S_{10}(0)$ from the time-0 curve (your \S8.2: 447.02bp). \\
+\texttt{meta} & dict / JSON & Model (LMM/SMM), scenario, scramble seeds, $N$, $R$, and your $S_{10}$ conventions (fixed-leg frequency, day count). \\
+\bottomrule
+\end{tabularx}
+\normalsize
+
+\textbf{Sampling.} Use $R$ independent Sobol scrambles of $N$ paths each (Appendix D construction). I ask for $R=10$, $N=2048$ for final numbers ($\approx$120MB per set in float64) and $R=2$, $N=1024$ for the plumbing test. I report each estimate as the mean across scrambles, with SE = sd across scrambles $/\sqrt{R}$, which is your convention. Sensitivities are differences computed within each scramble.
+
+\textbf{Format.} One \texttt{.npz} per (model, scenario) with exactly these names, e.g.\ \texttt{SMM\_base.npz}, \texttt{SMM\_curve\_up.npz}, \ldots, ten files in total.
+A working example is attached: \texttt{HW3LMM\_*.npz}, the HW3 LMM on 2 scrambles $\times$ 64 paths, written by my code in exactly this format. Optionally include \texttt{P0} $(361,)$, your $P(0,t_m)$, in \texttt{base}. My loader validates shapes on read and already runs end to end on Sobol input. The HW3 LMM on Sobol paths reproduces the antithetic results within SE, so your files can go straight in.
+
+\textbf{Why only these two series.} The prepayment model sees rates only through the refi incentive $I_m = \text{WAC} - R_{mort}(t_m)$ with $R_{mort}(t_m) = S_{10}(t_m) + s$. The cash flow paid at $t_m$ is discounted with $D(0,t_m)$. I compute burnout and seasoning on my side from $I_m$ and loan age.
+
+\section{The five scenarios (for each model)}
+\small
+\begin{tabularx}{\textwidth}{@{}c l X@{}}
+\toprule
+\# & Scenario & How to build it \\
+\midrule
+1 & \texttt{base} & Your hybrid-calibrated parameters $\hat\theta$, valuation-date curve. \\
+2 & \texttt{curve\_up} & Synthetic semiannual par-SOFR swaps from the base curve, all rates +1bp, re-bootstrapped (HW3 \texttt{RiskSystem.parallel(+1e-4)}). $\hat\theta$ unchanged. \\
+3 & \texttt{curve\_dn} & Same, $-$1bp. \\
+4 & \texttt{vol\_up} & $\theta^+ = \hat\theta + hJ^+\mathbf{1}$, $h$ = 1bp: your parallel-vega construction (8.1). \\
+5 & \texttt{vol\_dn} & $\theta^- = \hat\theta - hJ^+\mathbf{1}$. \\
+\bottomrule
+\end{tabularx}
+\normalsize
+
+From these I compute DV01 (sets 2--3), parallel Vega01 (sets 4--5) and the $\lambda$ / turnover sensitivities against refi incentive. The incentive sweep uses set 1, translated in parallel on my side. Using your $J^+$ vega for both models keeps the vega definitions identical across LMM and SMM. My HW3 LMM vega recalibrated to shocked quotes instead, and I will note that difference.
+
+\section{Conventions that must match}
+\begin{itemize}
+\item \textbf{Common random numbers.} Use the same $R$ scramble seeds for all ten sets, LMM and SMM alike. Without this, the paired errors of DV01, vega and the prepayment bumps blow up: on HW3's common paths, the SE of a $\pm$10\% $\lambda$ bump is 0.002 pts.
+\item \textbf{Grid.} Monthly, 360 steps, valuation date 2026-08-31. This matches your Appendix D, so no change on your side. If the Brownian bridge is anchored at 30Y (Appendix D) rather than 5Y (\S8), please say which.
+\item \textbf{Curve.} Your $S_{10}(0)$ = 447.02bp is 13.4bp above HW3's 433.66bp (quarterly legs, ACT/360 scale on the HW3 production curve). Please tell me whether the curve or the swap convention differs, and send $P(0,t_m)$ for $m=0..360$ so I can reconcile.
+\item \textbf{Mortgage-rate spread.} So that the starting incentive is the same in every rates model, I set $s$ per model so that $R_{mort}(0)$ = 6.8366\% (the HW3 value): $s = 6.8366\% - S_{10}(0)$. Differences across models then come from rate dynamics, not from a 13bp level shift in the incentive.
+\item \textbf{Measure.} $D(0,t_m)$ must be the deflator of the measure you simulate under (spot, Appendix C), so that $\mathbb{E}[D(0,t_m)] = P(0,t_m)$.
+\end{itemize}
+
+\needspace{8\baselineskip}
+\section{Acceptance checks I will run on your paths}
+\begin{enumerate}
+\item \textbf{Discount martingale.} Mean of $D(0,t_m)$ vs $P(0,t_m)$ at all 360 dates. The tolerance is a Student-$t$ critical value $\times$ the across-scramble SE, plus $2\times10^{-5}$ for time-stepping bias (0.002 pts per 100). With 10 scrambles the critical value is 4.8.
+\item \textbf{Annuity.} The HW3 fixed-annuity control (stage D schedule, zero prepayment) on set 1 vs its exact price on your curve ($|t| <$ 4.0 at 10 scrambles). For reference, the HW3 LMM on 16 Sobol scrambles $\times$ 512 paths gives 118.3474 (SE 0.0076) vs 118.3449.
+\item \textbf{$S_{10}(0)$.} Your value matches the analytic par rate on your curve under your stated convention, to $<10^{-10}$.
+\item \textbf{Common draws.} The same scramble seeds are listed in \texttt{meta} for all ten sets.
+\item \textbf{LMM cross-check.} Your LMM base set vs my HW3 LMM, comparing the OAS of the control C at price 100 (HW3: 110.93bp, SE 1.44). Our LMM specifications are the same family (abcd envelope, $q(5)=1$ spline, deformed PCA3, spot measure), so a large gap means a convention mismatch.
+\end{enumerate}
+
+\section{What you get back}
+\begin{itemize}
+\item \texttt{prepay\_capstone/model.py}: \texttt{cpr\_paths(incentive, age, params)} returns CPR per path and month. It uses HW3 conventions and nests the HW3 model exactly.
+\item \texttt{config/prepay\_params\_capstone.csv}: parameters for C (the HW3 control), E1, E2 and the robustness variants. N.~Pathak needs the same two files for IO/PO.
+\item A table for \{LMM, SMM\} $\times$ \{C, E1, E2\}: price at fixed OAS, OAS at 100, WAL, DV01, Vega01, and the $\lambda$ / turnover sensitivity curves against refi incentive, all on common shocks. It also links to your paper: your one-touch on the rolling 10Y is the stylised refinancing trigger, and this table is the full pass-through version of it.
+\end{itemize}
+\textbf{Timing.} A plumbing test set (SMM \texttt{base}, $R=2$, $N=1024$) as soon as possible. All ten sets by \textbf{Thursday, December 3}, which leaves time for the final report due December 7.
+\end{document}

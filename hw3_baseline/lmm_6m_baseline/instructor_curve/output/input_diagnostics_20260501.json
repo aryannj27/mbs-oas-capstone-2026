@@ -1,0 +1,22 @@
+{
+  "valuation_date": "2026-05-01",
+  "overnight_sofr": 0.0364,
+  "overnight_effr": 0.0364,
+  "fed_funds_futures_count": 29,
+  "sofr_futures_count": 19,
+  "sofr_swaps_count": 12,
+  "started_sofr_futures": [
+    {
+      "projected_start": "2026-05-01",
+      "reference_end": "2026-06-17",
+      "total_days": 91,
+      "realized_days": 44,
+      "remaining_days": 47,
+      "quoted_full_rate": 0.03657499999999999,
+      "quoted_full_factor": 1.0092453472222223,
+      "realized_factor": 1.0044578002342235,
+      "implied_remaining_futures_rate": 0.036507828069513616,
+      "contract_code": "SFRH26"
+    }
+  ]
+}

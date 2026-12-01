@@ -1,0 +1,14 @@
+test,observed,status
+turnover: deep negative incentive -> S*CPR_turn,CPR(-10%) = 0.050978 vs CPR_turn 0.050978,PASS
+"logistic: G(I*)=0.5, increasing, bounded in (0,1)","G = [0.118444, 0.5, 0.881556]",PASS
+"seasoning: min(1, age/30)","S(0,3,12,15,30,48) = [0.0, 0.1, 0.4, 0.5, 1.0, 1.0]",PASS
+"burnout: A accumulates max(I,0)/12 only; H=exp(-beta A) decreasing","A = [0.000833, 0.000833, 0.001667, 0.001667]",PASS
+SMM = 1-(1-CPR)^(1/12),SMM(0.3) = 0.02928553,PASS
+data: incentive identity WAC - (S10 + s_mort) = I,max err 1.7e-17,PASS
+data: observations with CPR <= 0 (kept; synthetic noise floored at 0),15 of 7200,PASS
+"F1 S-curve: CPR(-250bp) near turnover, rising then levelling","CPR(-250bp)=0.0521, CPR(0)=0.1685, CPR(+250bp)=0.4559, turn+max=0.4626",PASS
+"F2 seasoning at I=+100bp, ages 3/12/30/48",0.0359 / 0.1436 / 0.3590 / 0.3590,PASS
+"F3 burnout: same final S10, previously-incentivised path has higher A, lower H and lower refi CPR",A 0.0500 vs 0.0125; H 0.6663 vs 0.9035; CPR 0.1600 vs 0.1988,PASS
+F4 holdout CPR RMSE (12 whole scenarios),0.00695 (train 0.00702),PASS
+F4 limits on the panel: 0 <= CPR < 1 and 0 <= SMM < 1,"CPR in [0.0021,0.3596], SMM max 0.0365",PASS
+F4 lower mortgage rate (higher I) never lowers CPR at fixed burnout,min dCPR on grid = 8.28e-06,PASS

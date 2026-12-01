@@ -1,0 +1,7 @@
+Stage A AI log (prompt -> suggestion -> observed -> correction)
+1. Prompt: "Find every hard-coded 6M assumption in the HW2 LMM; do not rewrite it." -> AI listed tenor=0.5, delta=360/730.5, the 60-forward grid, nearest-row PCA loadings and the 0.5Y swaption-weight grid. Kept HW2 code unchanged (lmm_6m_baseline/); new quarterly modules import it.
+2. Prompt: "Build 120 quarterly forwards from the SOFR curve." -> AI queried the unchanged production curve at T_i=i/4 (no duplicated 6M rates). A1/A2 errors are at floating-point level (A_summary.csv).
+3. Prompt: "Reuse the HW2 vol parameters on the quarterly grid." -> AI carried g, q, eta over unchanged. Observed swaption RMSE about 3.4bp vs 2.0bp in HW2: material. Correction: refit the same HW2 objective to the same observed quotes on the quarterly grid (about 1.9bp).
+4. AI first built swaption weights on the 0-50Y simulation grid. Observed: the 30Yx30Y quote needs forwards to 60Y and was silently dropped (31 of 32). Correction: weights on a 0-60Y quarterly grid with the documented tail; all 32 kept.
+5. AI first repriced input swaps on the 120-node (30Y) curve. Observed: the 30Y swap's last payment (30.02Y) fell beyond the last node and its DF was clamped. Correction: use the 200-node set; node curve vs production differs by < 0.001bp.
+6. Correlation of the interpolated Deformed PCA3 loadings: symmetric, unit diagonal, min eigenvalue -2e-14 (rank 3, PSD to rounding).

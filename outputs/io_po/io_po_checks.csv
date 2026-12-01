@@ -1,0 +1,10 @@
+check,value,passed,note
+IO + PO = PT (price),5.258016244624741e-13,True,"max abs error, pts"
+IO + PO = PT (vega),6.349087922075114e-16,True,"max abs error, pts/bp"
+PT price matches prepay_capstone wac_sweep.csv,8.526512829121202e-14,True,max abs diff over 84 points
+PT vega matches prepay_capstone wac_sweep.csv,1.366962099069724e-15,True,max abs diff over 84 points
+IO and PO vegas have opposite signs,0.9285714285714286,False,"78/84 points opposite; same-sign points (no SE: single Sobol scramble): LMM/C/7.00%, LMM/C/7.25%, LMM/E2/7.50%, SMM/C/7.00%, SMM/C/7.25%, SMM/E2/7.50%"
+"LMM-SMM vega gap larger in the wings (IO, C)",0.7286688819230298,False,max |gap| wings 0.00478 vs near the money 0.00656
+"LMM-SMM vega gap larger in the wings (PO, C)",0.5221108627539395,False,max |gap| wings 0.00309 vs near the money 0.00592
+"LMM-SMM vega gap larger in the wings (IO, E2)",0.6407547868780832,False,max |gap| wings 0.00442 vs near the money 0.00690
+"LMM-SMM vega gap larger in the wings (PO, E2)",0.5384291737019312,False,max |gap| wings 0.00322 vs near the money 0.00598

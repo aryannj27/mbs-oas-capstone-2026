@@ -1,0 +1,65 @@
+{
+  "valuation_date": "2026-08-31",
+  "seed": 20261116,
+  "n_pairs": 2048,
+  "hw3_base_oas": 0.0110930384,
+  "note_rate": 0.0725,
+  "investor_coupon": 0.06,
+  "s_mort": 0.025,
+  "r_mort0": 0.06836568043896243,
+  "rates_models": [
+    {
+      "rates_model": "HW3 LMM (antithetic)",
+      "scheme": "antithetic",
+      "groups": 2048,
+      "paths": 4096,
+      "s10_0_pct": 4.336568043896243,
+      "s_mort_pct": 2.5,
+      "r_mort0_pct": 6.836568043896244,
+      "vega_definition": "HW3: recalibration to parallel-shifted ATM normal-vol quotes (+/-1bp)"
+    },
+    {
+      "rates_model": "team LMM",
+      "scheme": "antithetic",
+      "groups": 2048,
+      "paths": 4096,
+      "s10_0_pct": 4.47021302249834,
+      "s_mort_pct": 2.3663550213979034,
+      "r_mort0_pct": 6.836568043896244,
+      "vega_definition": "team: Parallel shift to 207 ATM normal-vol quotes followed by hybrid recalibration."
+    },
+    {
+      "rates_model": "team SMM",
+      "scheme": "antithetic",
+      "groups": 2048,
+      "paths": 4096,
+      "s10_0_pct": 4.47021302249834,
+      "s_mort_pct": 2.3663550213979034,
+      "r_mort0_pct": 6.836568043896244,
+      "vega_definition": "team: Parallel shift to 207 ATM normal-vol quotes followed by hybrid recalibration."
+    }
+  ],
+  "data": {
+    "fit": "Q66409 FNM30 S-curve (50bp buckets, LTV cells summed, balance-weighted CPR)",
+    "turnover_seasoning": "Q66386 (I<-100bp, purpose P+N), ages 0-36, representative I = -200bp",
+    "refi_seasoning": "Q66375 (I in (25,150]bp), ages 0-36, representative I = 81.47bp (Q66377 loan-month weighted)",
+    "holdout": "Q66377 interior 25bp buckets (25-150bp)",
+    "window": "factor dates 2020-01..2026-10, New Issue = N"
+  },
+  "weighting": "equal weight per data set (residual / sqrt(n_points)); loan-month weights as robustness",
+  "burnout": "beta = 0 in E1/E2 (not identified by Aggregate-Dates cells); E2_hw3_beta bracket",
+  "statistics": "mean of group means, SE across groups (antithetic pairs or Sobol scrambles)",
+  "mortgage_rate": "R_mort = S10 + s_mort; s_mort set per rates model so that R_mort(0) equals HW3's",
+  "bumps": {
+    "prepay": "+/-10% relative (CPR_turn, CPR_max, gamma), +/-10bp I*, +/-3 months ramps",
+    "dv01": "synthetic-par parallel +/-1bp (HW3 RiskSystem)",
+    "vega": "HW3: saved parallel_p/m_1bp recalibrations; team models: theta +/- h J^+ 1",
+    "duration": "+/-25bp frozen-path translation"
+  },
+  "recovery_noise_rmse": {
+    "scurve": 0.011564955198630416,
+    "turn_season": 0.007904414479275292,
+    "refi_season": 0.021494660652030838
+  },
+  "runtime_seconds": 924.3346583843231
+}

@@ -1,0 +1,6 @@
+param,lower,upper,fitted,units
+cpr_turn,0.0,0.2,0.05097839371428049,decimal CPR
+cpr_max,0.0,1.0,0.4116273497590834,decimal CPR
+i_star,-0.02,0.03,0.004571767138059178,decimal rate
+gamma,1.0,2000.0,200.72441458235875,1/decimal rate
+beta,0.0,100.0,8.120616929629424,1/(decimal rate x yr)

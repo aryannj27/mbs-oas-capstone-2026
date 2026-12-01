@@ -1,0 +1,17 @@
+,value
+A1_max_abs,4.440892098500626e-16
+A1_max_rel,6.661338147750939e-16
+A2_max_abs,2.220446049250313e-16
+A2_max_rel,2.220446049250313e-16
+naive_split_max_bp,17.41047938494965
+swaps_prod_max_bp,3.60996169788283
+swaps_nodes_max_bp,3.6103116718166905
+swaps_nodes_vs_prod_max_bp,0.0008062309974494752
+futures_prod_max_bp,1.3519371876438702
+corr120_n,120.0
+corr120_max_asym,0.0
+corr120_max_unit_diag_err,3.3306690738754696e-16
+corr120_min_eig,-1.8084720551479942e-14
+corr120_rank,3.0
+vol_rmse_hw2_on_q,3.4209466329287768
+vol_rmse_recal,1.9368850148370504

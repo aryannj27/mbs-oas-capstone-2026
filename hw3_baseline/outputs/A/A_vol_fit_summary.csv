@@ -1,0 +1,4 @@
+model,swaption_rmse_bp,futures_rmse_bp,n_swaptions,params_at_bound
+"HW2 6M baseline (60 fwds, own grid)",2.006163746189813,1.1208606904045846,32,eta1
+HW2 parameters on quarterly grid (no refit),3.4209466329287768,1.1208606904045846,32,
+Recalibrated quarterly (base model),1.9368850148370504,0.952370209010439,32,eta1

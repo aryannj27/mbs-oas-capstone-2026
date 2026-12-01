@@ -1,0 +1,4 @@
+check,observed,ok
+"V1a CPR function, all paths x 360 months",max |dCPR| = 1.1e-16,True
+"V1b price and SE at HW3 base OAS, HW3 engine vs extended engine",|dP| = 0.0e+00; |dSE| = 0.0e+00,True
+V1c OAS at price 100,|dOAS| = 3.1e-13 bp,True

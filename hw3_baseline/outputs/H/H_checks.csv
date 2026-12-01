@@ -1,0 +1,14 @@
+test,observed,status
+"H2 bootstrap round trip max |P~_n - P0(0,T_n)|, 60 nodes (+P~_0=1)",1.7e-16,PASS
+H3 quarterly grid: 6M endpoints unchanged; two quarters in each 6M share one cc forward,endpoint err 5.6e-17; max cc-forward mismatch 8.9e-16,PASS
+H3 tail splice (parallel +1bp): log P continuous at 30Y; forwards beyond 30Y = base tail forwards,"jump 4.3e-11; f(29.99-30) 4.3073%, f(30-30.01) 4.2979% vs base 4.2979%",PASS
+H3 tail splice (30Y tent +1bp): log P continuous at 30Y; forwards beyond 30Y = base tail forwards,"jump 4.3e-11; f(29.99-30) 4.4308%, f(30-30.01) 4.2979% vs base 4.2979%",PASS
+H4 partition of unity on all 60 quote dates,max |sum_j w_j - 1| = 0.0e+00,PASS
+H4 5Y tent at 3/4/5/6/7Y,0 0.5 1 0.5 0,PASS
+H6 annuity: sum of 11 KR01 - parallel DV01 (1bp),-5.86e-08 (paired SE 5.7e-09); DV01par 0.11567,PASS
+H6 6% pass-through: sum of 11 KR01 - parallel DV01 (1bp),+2.48e-07 (paired SE 1.4e-07); DV01par 0.05480,PASS
+H5 annuity: MC KR01/DV01 vs analytic on the same synthetic curves (max |z|),1.64,PASS
+"H7 templates: 32x3, RMS = 1 each, mutually orthogonal; mapping","RMS [1.0, 1.0, 1.0]; max offdiag 6.4e-14; file vol_factor_templates_32.csv; template expiries [0.5, 1.0, 2.0, 3.0, 5.0, 7.0, 10.0, 15.0] differ from quote-file expiries [0.5, 1.0, 2.0, 5.0, 7.0, 10.0, 20.0, 30.0]: mapped by expiry RANK (k-th template expiry -> k-th quoted expiry), tenors matched",PASS
+"H8 twelve shocked grids: 32 quotes each, same (expiry, tenor) order, every quote > 0, signed shift = +/- eta u_m",min quote 65.30bp; max |shift - eta u| 7.1e-15,PASS
+"H9 procedure check: refit to the UNSHOCKED quotes (vol params only, correlation fixed) returns the base model",max model-vol change 1.4e-05bp; RMSE 1.937bp,PASS
+"H8/H9 initial SOFR curve, futures-option quotes and correlation (eta) unchanged in all 12 refits","max |dP(0,T)| 0.0e+00; eta asserted equal",PASS

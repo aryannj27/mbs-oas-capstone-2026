@@ -1,0 +1,16 @@
+check,value
+"P(0,30) production side",0.25469305837708733
+"P(0,30) extrapolation side (x=0)",0.25469305837708733
+"P(0,30) difference",0.0
+"P(0,30+1e-6) - P(0,30)",-1.0946562434277496e-08
+inst. forward f(29.99) (%),4.297944107954946
+inst. forward f(30.01) (%),4.297942012186942
+f30 (%) / f'30 (%/yr) / flat level f_inf (%),4.297943 / -1.060e-04 / 4.297731
+quarterly L(29.5) L(29.75) L(30) L(30.25) (%),4.26193 4.26193 4.26191 4.26189
+max |2nd diff of quarterly L| near 30Y (bp),0.0030813100060367304
+"max |2nd diff of quarterly L| 20-29Y (bp, reference)",0.11978652373137444
+max |E_i - E_{i-1}| across 30Y (loading rows),0.00899709228513712
+max |E_i - E_{i-1}| anywhere 0-50Y,0.20371238927883267
+q(T) at 29.75 / 30 / 40 / 49.75,0.85705 0.85438 0.85438 0.85438
+corr(200): max asym / unit-diag err / min eig,0.00e+00 / 3.33e-16 / -6.18e-14
+all 200 initial forwards finite and positive,True

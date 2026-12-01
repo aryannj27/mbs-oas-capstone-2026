@@ -1,0 +1,2 @@
+0.0110930384
+# base OAS (decimal), seed 20261116, 2048 antithetic pairs, target price 100.0

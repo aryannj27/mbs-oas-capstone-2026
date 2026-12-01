@@ -1,0 +1,16 @@
+check,observed,ok
+"R1 HW3 LMM (antithetic): E[D(0,t_m)] = P(0,t_m), all 360 dates; tolerance 3.3 SE + 2e-5",max |diff| = 1.2e-03; max |z| = 2.7; max excess over 3.3 SE = 2.1e-16,True
+R2 HW3 LMM (antithetic): fixed-annuity control vs exact (|z| < 3.0),118.4189 vs 118.3449 (z = +1.63),True
+R3 HW3 LMM (antithetic): common draws across the five sets (corr of S10 at 10y vs base),min corr = 0.999977,True
+R4 HW3 LMM (antithetic): initial mortgage rate = HW3,S10(0) 4.3366% + s 2.5000% = 6.8366%,True
+R5 HW3 LMM (antithetic): control C OAS vs HW3 LMM,"110.93 (1.44) vs 110.93 (1.44) bp, z = +0.00",True
+"R1 team LMM: E[D(0,t_m)] = P(0,t_m), all 360 dates; tolerance 3.3 SE + 2e-5",max |diff| = 9.4e-05; max |z| = 0.5; max excess over 3.3 SE = 6.8e-14,True
+R2 team LMM: fixed-annuity control vs exact (|z| < 3.0),118.3532 vs 118.3449 (z = +0.20),True
+R3 team LMM: common draws across the five sets (corr of S10 at 10y vs base),min corr = 0.999975,True
+R4 team LMM: initial mortgage rate = HW3,S10(0) 4.4702% + s 2.3664% = 6.8366%,True
+R5 team LMM: control C OAS vs HW3 LMM,"109.30 (1.44) vs 110.93 (1.44) bp, z = -0.80",True
+"R1 team SMM: E[D(0,t_m)] = P(0,t_m), all 360 dates; tolerance 3.3 SE + 2e-5",max |diff| = 1.2e-04; max |z| = 0.9; max excess over 3.3 SE = 1.4e-13,True
+R2 team SMM: fixed-annuity control vs exact (|z| < 3.0),118.3372 vs 118.3449 (z = -0.23),True
+R3 team SMM: common draws across the five sets (corr of S10 at 10y vs base),min corr = 0.999958,True
+R4 team SMM: initial mortgage rate = HW3,S10(0) 4.4702% + s 2.3664% = 6.8366%,True
+R5 team SMM: control C OAS vs HW3 LMM,"109.57 (1.34) vs 110.93 (1.44) bp, z = -0.70",True

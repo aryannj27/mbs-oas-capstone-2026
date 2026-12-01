@@ -1,0 +1,26 @@
+Validation of exact Treasury-to-SOFR long-end transplant
+2026-10-04
+
+1. Treasury lambda2 and lambda3 schedules were recomputed from the authoritative
+   Treasury production code and compared against the SOFR schedules on every
+   overlapping 0.5Y span from 2Y to 30Y.
+   lambda2 maximum absolute difference: 0.0
+   lambda3 maximum absolute difference: 0.0
+
+2. Production tests:
+   python -m pytest -q
+   13 passed
+
+3. Full historical run:
+   84 complete same-day cross sections, 2026-05-01 through 2026-08-31.
+   2026-06-19, 2026-07-03 and 2026-09-01 excluded by the no-forward-fill rule.
+
+4. MPR / quadratic results:
+   valid MPR dates: 84 / 84
+   mean 10Y-20Y quadratic R2: 0.9975891459722394
+   minimum quadratic R2: 0.996380878253974
+   MPR mean: -0.20957284519297528
+   MPR standard deviation: 0.004521080444301065
+
+5. Forward dynamics:
+   first three PCA factors explain 0.9930210017491035 of 6M-forward daily variance.

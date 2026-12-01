@@ -1,0 +1,15 @@
+item,value
+S10 at month 60: 5/50/95/99.5th pct (%),2.44 / 4.55 / 8.53 / 12.26
+S10 at month 120: 5/50/95/99.5th pct (%),1.98 / 4.79 / 11.74 / 20.35
+S10 at month 240: 5/50/95/99.5th pct (%),1.14 / 4.93 / 25.51 / 64.93
+S10 at month 360: 5/50/95/99.5th pct (%),0.99 / 6.90 / 92.74 / 5500.60
+share of path-months with S10 > 10%,0.1673
+share of paths with S10 > 10% at some month,0.4846
+share of pass-through PV (at OAS) paid in path-months with S10 > 10%,0.03080
+share of remaining balance-weighted months with S10 > 10% (weights in lifetime CPR),0.1080
+share of path-months with S10 > 15%,0.0904
+share of paths with S10 > 15% at some month,0.3320
+share of pass-through PV (at OAS) paid in path-months with S10 > 15%,0.00825
+share of remaining balance-weighted months with S10 > 15% (weights in lifetime CPR),0.0452
+"D(0,30): min / median / max over paths",1.56e-118 / 0.242 / 0.819
+max S10 over all path-months (%),4.06e+08

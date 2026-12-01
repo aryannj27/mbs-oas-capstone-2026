@@ -1,0 +1,30 @@
+test,description,observed,criterion,status
+C1,zero vol: max |L_i(t)-L_i(0)| over all live forwards and monthly dates,1.39e-17,"< 1e-15 (round-off; no drift, no shock)",PASS
+C1,"hand check L(10Y,10.25Y): (P(0,10)/P(0,10.25)-1)/delta = (0.6442993747/0.6366273496-1)/0.253472",hand 4.75438503% vs sim at t=5Y 4.75438503%,equal,PASS
+C2,"zero vol: max rel. error of P(t,T_j) (product of accrual factors + stub) vs P(0,T_j)/P(0,t), all t_m, all T_j>t",1.67e-15,< 1e-12,PASS
+C2,"16 stochastic paths: P(t,t)=1 by stub, P(t,T) in (0,1], strictly decreasing, finite, valid indices (810560 DFs)",0 violations,0,PASS
+C2,stub convention,"B(t)=B(T_k)(1+d_k L_k(T_k))^u, P(t,T_{k+1})=(1+d_k L_k(T_k))^-(1-u), u=(t-T_k)/0.25","documented, uses only L_k(T_k) known at T_k",PASS
+C3,monthly step dt=1/12 with quarterly tenors; zero-vol short-period DF vs node curve (table C3_clock_table.csv),max rel err 2.2e-16,< 1e-12,PASS
+C3,non-anticipation: replace all shocks after month 37; max change in S10 and D for months <= 37,0.0e+00 (month 38 S10 moves by 79.8bp),== 0,PASS
+C4,"E[D(0,1)] vs P_SOFR(0,1), 2048 pairs","err -0.11bp of price, SE 0.08bp, z=-1.26",|z| < 3,PASS
+C4,"E[D(0,5)] vs P_SOFR(0,5), 2048 pairs","err +3.61bp of price, SE 1.99bp, z=+1.82",|z| < 3,PASS
+C4,"E[D(0,10)] vs P_SOFR(0,10), 2048 pairs","err +10.32bp of price, SE 3.89bp, z=+2.65",|z| < 3,PASS
+C4,"E[D(0,20)] vs P_SOFR(0,20), 2048 pairs","err +2.56bp of price, SE 3.69bp, z=+0.69",|z| < 3,PASS
+C4,"E[D(0,30)] vs P_SOFR(0,30), 2048 pairs","err -5.22bp of price, SE 5.49bp, z=-0.95",|z| < 3,PASS
+C5,"E[D(0,1) P(t=1,5)] vs P(0,5)","err -0.46bp, SE 0.77bp, z=-0.60",|z| < 3,PASS
+C5,"E[D(0,2) P(t=2,10)] vs P(0,10)","err +0.02bp, SE 1.55bp, z=+0.01",|z| < 3,PASS
+C5,"E[D(0,5) P(t=5,20)] vs P(0,20)","err +3.18bp, SE 1.24bp, z=+2.56",|z| < 3,PASS
+C5,"E[D(0,10) P(t=10,30)] vs P(0,30)","err -4.17bp, SE 3.71bp, z=-1.12",|z| < 3,PASS
+C4,all 360 monthly maturities: share of |z|>2 (pair SE; strongly correlated across T),0.29,no coherent bias; isolated exceedances only,FLAG
+C4,follow-up: 4 further seeds x 2048 pairs; pooled z over 5 seeds at 1/5/10/20/30Y,"-0.24 +0.83 +1.85 +0.90 -0.14; |z|>2 share per seed 0.29, 0.00, 0.00, 0.00, 0.00",no same-sign bias across seeds (|pooled z|<3),PASS
+C6,1Yx5Y ATM payer: MC implied normal vol vs frozen-weight approximation,"MC 84.68±1.67bp, frozen 84.88bp, market 85.70bp (z vs frozen -0.12)",difference explained by SE + frozen-weight approximation (|diff| < 1.5bp),PASS
+C6,"numeraire check E[D(0,1)A(1)] = A(0)",z=-0.61,|z|<3,PASS
+C6,put-call parity payer - receiver = 0 (ATM),z=+0.42,|z|<3,PASS
+C7,1Yx5Y payer pair-SE at 128/512/2048 pairs,10.63bp / 5.22bp / 2.91bp,roughly halves per 4x pairs,PASS
+C8,ZCB 10Y: half-monthly minus monthly (paired Brownian increments),-1.26e-07 (paired SE 5.9e-07; single-run SE 3.9e-04),|diff| << single-run SE,PASS
+C8,ZCB 30Y: half-monthly minus monthly (paired Brownian increments),-5.12e-07 (paired SE 5.6e-07; single-run SE 5.5e-04),|diff| << single-run SE,PASS
+C8,fixed annuity: half-monthly minus monthly (paired Brownian increments),-2.47e-05 (paired SE 8.7e-05; single-run SE 4.5e-02),|diff| << single-run SE,PASS
+C8,1Yx5Y payer: half-monthly minus monthly (paired Brownian increments),-1.07e-06 (paired SE 4.6e-07; single-run SE 2.9e-04),|diff| << single-run SE,PASS
+C9,every primitive Gaussian increment Z has its -Z (batch 0),max|Z+(-Z)| = 0.0e+00,== 0,PASS
+C9,rates are re-simulated from -Z (never negated): + and - annuity values move in opposite directions,"corr(+,-) annuity = -0.985",negative correlation,PASS
+C9,"rerun seed 20261116, 128 pairs: identical prices and checksum 1f97317b97b699a7",identical=True; prefix of 2048-run identical=True,bitwise equal,PASS

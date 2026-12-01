@@ -1,0 +1,22 @@
+SOFR/OIS exact Treasury-spline transplant validation
+Date: 2026-10-04
+
+python -m pytest -q
+Result: 13 passed
+
+Historical complete-cross-section run:
+Included dates: 84
+First date: 2026-05-01
+Last date: 2026-08-31
+Excluded: 2026-06-19, 2026-07-03, 2026-09-01
+
+Mean 10Y-20Y quadratic R2: 0.9975891459722394
+Minimum 10Y-20Y quadratic R2: 0.996380878253974
+MPR valid dates: 84
+MPR invalid dates: 0
+MPR mean: -0.20957284519297528
+MPR std: 0.004521080444301065
+PC1 explained: 0.6833130885298657
+First 3 PCs cumulative: 0.9930210017491035
+Futures MAE bp: 0.6140060598286016
+Swap MAE bp: 1.1126494579200001

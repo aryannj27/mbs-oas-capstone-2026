@@ -1,0 +1,38 @@
+{
+  "included_dates": 84,
+  "first_date": "2026-05-01",
+  "last_date": "2026-08-31",
+  "excluded_dates": [
+    [
+      "2026-06-19",
+      "Excluded",
+      "missing Fed Funds futures row; missing overnight rates row; missing SOFR futures row"
+    ],
+    [
+      "2026-07-03",
+      "Excluded",
+      "missing Fed Funds futures row; missing overnight rates row; missing SOFR futures row"
+    ],
+    [
+      "2026-09-01",
+      "Excluded",
+      "missing swap quotes: USOSFR3 Curncy, USOSFR4 Curncy, USOSFR7 Curncy, USOSFR12 Curncy, USOSFR15 Curncy, USOSFR20 Curncy, USOSFR25 Curncy"
+    ]
+  ],
+  "overall_futures_mae_bp": 0.6140060598286016,
+  "overall_futures_rmse_bp": 1.3686374504387806,
+  "max_daily_futures_mae_bp": 1.5309730084102064,
+  "overall_swap_mae_bp": 1.1126494579200001,
+  "overall_swap_rmse_bp": 1.6002692658113595,
+  "max_daily_swap_mae_bp": 3.361905114102823,
+  "merton_mpr_valid_dates": 84,
+  "merton_mpr_invalid_dates": 0,
+  "mpr_mean_valid": -0.20957284519297528,
+  "mpr_std_valid": 0.004521080444301065,
+  "quadratic_R2_mean": 0.9975891459722394,
+  "quadratic_R2_min": 0.996380878253974,
+  "pca_pc1_explained": 0.6833130885298657,
+  "pca_pc2_explained": 0.21620382398677027,
+  "pca_pc3_explained": 0.0935040892324675,
+  "pca_first3_cumulative": 0.9930210017491035
+}

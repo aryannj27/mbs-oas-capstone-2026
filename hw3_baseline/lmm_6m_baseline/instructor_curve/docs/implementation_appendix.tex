@@ -1,0 +1,1658 @@
+
+\documentclass[11pt]{article}
+
+\usepackage[margin=1in]{geometry}
+\usepackage{amsmath,amssymb,mathtools}
+\usepackage{booktabs,longtable,array}
+\usepackage{microtype}
+\usepackage{enumitem}
+\usepackage{xcolor}
+\usepackage{hyperref}
+\usepackage{bm}
+\usepackage{tikz}
+\usepackage{listings}
+\usepackage{fancyhdr}
+\usetikzlibrary{arrows.meta,positioning,shapes.geometric,calc}
+
+\hypersetup{
+  colorlinks=true,
+  linkcolor=blue!55!black,
+  citecolor=blue!55!black,
+  urlcolor=blue!55!black,
+  pdftitle={Implementation Appendix: Hybrid SOFR/OIS Curve}
+}
+
+\pagestyle{fancy}
+\fancyhf{}
+\lhead{Hybrid SOFR/OIS Curve}
+\rhead{Implementation Appendix}
+\cfoot{\thepage}
+
+\newcommand{\E}{\mathbb{E}}
+\newcommand{\Q}{\mathbb{Q}}
+\newcommand{\Pp}{\mathbb{P}}
+\newcommand{\CA}{\operatorname{CA}}
+\newcommand{\SOFR}{\mathrm{SOFR}}
+\newcommand{\EFFR}{\mathrm{EFFR}}
+\newcommand{\dd}{\,\mathrm{d}}
+\newcommand{\bp}{\mathrm{bp}}
+\newcommand{\Rtwo}{R_2}
+\newcommand{\Rthree}{R_3}
+
+\lstset{
+  basicstyle=\ttfamily\small,
+  frame=single,
+  breaklines=true,
+  columns=fullflexible,
+  showstringspaces=false
+}
+
+\title{\textbf{Implementation Appendix}\\[3pt]
+\large A High-Level Python Specification for the Hybrid SOFR/OIS Curve}
+\author{Companion to the methodological note on the event-time front end,\\
+convexity-adjusted SOFR futures, and economically regularized forward-rate splines}
+\date{\today}
+
+\begin{document}
+\maketitle
+
+\begin{abstract}
+This appendix translates the proposed SOFR/OIS curve methodology into an implementation specification suitable for building a production-quality Python prototype.  It is intentionally not a complete code listing.  Instead, it defines the software architecture, data contracts, calibration stages, mathematical interfaces, numerical methods, residual construction, analytic derivatives, regularization matrices, diagnostics, and testing requirements that the code should implement.
+
+The recommended first version keeps two logically distinct layers.  The \emph{production curve layer} calibrates the market-consistent hybrid curve from Fed Funds futures, SOFR futures, and SOFR swaps.  The \emph{economic inference layer} subsequently applies the one-factor Merton/Fisher structure to the fitted instantaneous forward curve in order to infer or diagnose the short-rate volatility term structure and the daily market price of risk.  Keeping these layers separate in version 1 prevents an underidentified economic decomposition from destabilizing the market curve.  Once both layers have been validated historically, the inferred volatility/MPR structure may be fed back into the long-end regularizer.
+\end{abstract}
+
+\tableofcontents
+\newpage
+
+\section{Purpose, scope, and implementation philosophy}
+
+\subsection{Primary objective}
+
+The Python implementation should construct a continuously evaluable SOFR discount curve and instantaneous forward curve
+\[
+P(0,T), \qquad f(0,T)=-\partial_T\log P(0,T),
+\]
+from three main market-information sources:
+
+\begin{enumerate}[label=\arabic*.]
+\item Fed Funds futures, used to infer a piecewise-flat expected EFFR path on FOMC event intervals;
+\item SOFR futures, used while liquid, with a futures/forward convexity adjustment and a flexible front-end SOFR--EFFR basis;
+\item SOFR OIS swap rates, used both in the short overlap region and as the principal medium/long-end market constraints.
+\end{enumerate}
+
+The curve representation is hybrid:
+\[
+\boxed{
+\begin{array}{ll}
+0\text{--}2Y: & \text{event-time piecewise-flat instantaneous forwards},\\
+2Y+: & \text{cubic B-spline instantaneous forwards, six-month knots}.
+\end{array}}
+\]
+
+The spline is regularized because the number of spline coefficients deliberately exceeds the number of liquid long-dated swap quotes.
+
+\subsection{Two-layer implementation}
+
+The first implementation should have two distinct calibration layers.
+
+\paragraph{Layer A: production market curve.}
+This layer must be robust even if the Merton/Fisher economic decomposition is switched off.  Its outputs are:
+\[
+P(0,T),\quad f(0,T),\quad f'(0,T),\quad f''(0,T),\quad f'''(0,T),
+\]
+together with market-fit residuals and risk/Jacobian diagnostics.
+
+\paragraph{Layer B: economic inference.}
+Given the fitted forward curve, this layer estimates or diagnoses
+\[
+\sigma(T),\qquad \theta_{\text{day}},\qquad \mu_P(T),
+\]
+subject to
+\[
+f''(T)=\mu_P'(T)-\theta_{\text{day}}\sigma'(T)-\sigma^2(T),
+\]
+with one scalar market price of risk $\theta_{\text{day}}$ fixed across maturity.
+
+Initially, Layer B should not alter Layer A.  It is a post-calibration diagnostic/inference module.  Later, after historical validation, its output may enter the spline objective through a model-informed curvature penalty.
+
+\subsection{Design principles}
+
+The implementation should follow these principles.
+
+\begin{enumerate}[label=\arabic*.]
+\item \textbf{Date-exact instrument pricing.} Model time can be continuous, but futures settlement and swaps must use actual calendars and day-count rules.
+\item \textbf{Parameter parsimony by regularization, not by sparse spline knots.} Dense knots are acceptable because roughness penalties control effective dimension.
+\item \textbf{No hidden numerical integration inside the optimizer when analytic spline antiderivatives are available.}
+\item \textbf{Analytic Jacobians wherever practical.}
+\item \textbf{Instrument residuals and regularization residuals should share a single least-squares interface.}
+\item \textbf{Every calibration stage should emit diagnostics.}
+\item \textbf{All internal rates should use decimal units.} Conversion to basis points should occur only at reporting boundaries.
+\item \textbf{Configuration, market data, and calibrated state must be separate objects.}
+\end{enumerate}
+
+\section{Recommended Python package architecture}
+
+A practical package layout is:
+
+\begin{lstlisting}
+sofr_curve/
+    __init__.py
+    config.py
+    dates.py
+    daycount.py
+    calendars.py
+    market_data.py
+    instruments.py
+
+    fedfunds_frontend.py
+    sofr_basis.py
+    sofr_futures.py
+    convexity.py
+
+    bspline_basis.py
+    penalty_matrices.py
+    hybrid_curve.py
+    swap_pricer.py
+
+    residuals.py
+    jacobians.py
+    calibrator.py
+    initialization.py
+
+    merton_inference.py
+    diagnostics.py
+    risk.py
+    reporting.py
+
+    tests/
+        test_dates.py
+        test_fedfunds_frontend.py
+        test_sofr_futures.py
+        test_bspline_basis.py
+        test_penalties.py
+        test_curve.py
+        test_swap_pricer.py
+        test_jacobians.py
+        test_calibration_synthetic.py
+        test_merton_inference.py
+\end{lstlisting}
+
+The package should avoid putting all functionality in one ``CurveBuilder'' class.  The calibrator should orchestrate small components whose behavior can be tested independently.
+
+\section{Core data structures}
+
+\subsection{Configuration object}
+
+A configuration object should contain modeling choices but no market observations.
+
+A high-level interface is:
+
+\begin{lstlisting}
+CurveConfig
+    valuation_date
+    frontend_end_years = 2.0
+    spline_end_years = 50.0
+    spline_knot_spacing_years = 0.5
+
+    ordinary_roughness_start = 2.0
+    parabolic_roughness_start = 10.0
+    long_end_transition = 25.0
+
+    lambda_basis_smooth
+    lambda_basis_terminal
+    lambda_funding_events
+
+    lambda_fpp_2_10
+    lambda_fppp_10_plus
+    lambda_join
+    lambda_tail
+
+    fit_mode
+    solver_settings
+    liquidity_settings
+    merton_settings
+\end{lstlisting}
+
+All regularization strengths should be stored in configuration rather than embedded in code.
+
+\subsection{Market snapshot}
+
+The daily market snapshot should be immutable after construction:
+
+\begin{lstlisting}
+MarketSnapshot
+    valuation_date
+    fed_funds_futures_quotes
+    sofr_futures_quotes
+    sofr_swap_quotes
+    realized_effr_fixings
+    realized_sofr_fixings
+    fomc_schedule
+    liquidity_metadata
+    optional_bid_ask_data
+\end{lstlisting}
+
+Market quotes should contain both raw exchange/dealer values and normalized decimal rates.
+
+\subsection{Instrument objects}
+
+Use immutable instrument definitions:
+
+\begin{lstlisting}
+FedFundsFuture
+    delivery_month
+    price
+    start_date
+    end_date
+
+SofrFuture
+    reference_start
+    reference_end
+    price
+    contract_code
+    liquidity_weight
+
+SofrSwap
+    effective_date
+    maturity_date
+    fixed_rate
+    fixed_schedule
+    float_schedule
+    bid
+    ask
+    weight
+\end{lstlisting}
+
+Date schedules should be created once and stored with the instrument rather than regenerated inside each objective evaluation.
+
+\subsection{Calibration state}
+
+A calibrated curve-state object should contain:
+
+\begin{lstlisting}
+CurveState
+    effr_step_levels
+    sofr_effr_basis_levels
+    funding_event_adjustments
+    convexity_parameters
+    spline_coefficients
+
+    objective_value
+    solver_status
+    calibration_diagnostics
+\end{lstlisting}
+
+The state should be serializable for historical backtesting and reproducibility.
+
+\section{Dates, calendars, and model time}
+
+\subsection{Separate economic dates from model coordinates}
+
+Every instrument calculation should begin with actual dates.  Convert dates to model time only at the mathematical-curve interface.
+
+Define a single model-time map
+\[
+T(d)=\operatorname{YearFraction}(\text{valuation date},d),
+\]
+using one curve-time convention, for example ACT/365F.
+
+This convention is \emph{not} a replacement for instrument accrual conventions.  A swap coupon may use one day count while the spline model coordinate uses another.
+
+\subsection{FOMC event intervals}
+
+Construct ordered event intervals
+\[
+[\tau_j,\tau_{j+1})
+\]
+from the FOMC schedule.  The implementation must specify which date the new policy level becomes effective.
+
+For each calendar day, precompute:
+\[
+\text{day}\mapsto\text{FOMC interval index}.
+\]
+
+This map is reused by both the Fed Funds futures and SOFR basis components.
+
+\subsection{Business-day fixings}
+
+SOFR compounding requires a fixing to apply over the correct number of calendar days until the next business-day fixing.  Precompute the sequence
+\[
+(r_i,d_i),
+\]
+where $r_i$ is the fixing applying for $d_i$ calendar days.
+
+This is essential for weekends and holidays.
+
+\section{Stage 1: EFFR front-end calibration}
+
+\subsection{Parameterization}
+
+Let
+\[
+e(t)=e_j,\qquad \tau_j\le t<\tau_{j+1}.
+\]
+
+The unknown vector is
+\[
+\bm e=(e_1,\ldots,e_m)^\top.
+\]
+
+\subsection{Fed Funds futures design matrix}
+
+For contract month $k$, define $D_k$ as the number of calendar days in the settlement month and $d_{k,j}$ as the number of those days assigned to event interval $j$.
+
+Then
+\[
+\bar e_k
+=
+\sum_j A_{k,j}e_j+c_k^{\mathrm{realized}},
+\qquad
+A_{k,j}=\frac{d_{k,j}}{D_k}.
+\]
+
+The realized component contains already-fixed EFFR days in the current delivery month.
+
+Build the matrix equation
+\[
+A_e\bm e \approx \bm q^{FF}-\bm c^{\mathrm{realized}}.
+\]
+
+\subsection{Solution}
+
+If the matrix is square and well conditioned, use a direct linear solve.  Otherwise solve a weighted regularized least-squares problem:
+\[
+\min_{\bm e}
+\|W_{FF}^{1/2}(A_e\bm e-\bm b)\|^2
++
+\lambda_e\|D_e\bm e\|^2.
+\]
+
+The regularizer should be weak because FOMC intervals are deliberately allowed to jump.  Its purpose is only to handle underdetermined edge cases, not to smooth away monetary-policy steps.
+
+\subsection{Diagnostics}
+
+Report:
+
+\begin{itemize}
+\item matrix rank and condition number;
+\item residual in each Fed Funds futures contract;
+\item implied FOMC step changes $e_{j+1}-e_j$;
+\item sensitivity of each $e_j$ to a one-basis-point futures bump.
+\end{itemize}
+
+\section{Stage 2: SOFR--EFFR basis calibration}
+
+\subsection{Structural basis}
+
+Represent
+\[
+s_{\mathrm{struct}}(t)=s_j
+\]
+on the same FOMC intervals.
+
+The front-end SOFR instantaneous rate is
+\[
+f_{\SOFR}(t)
+=
+e(t)+s_{\mathrm{struct}}(t)+s_{\mathrm{event}}(t).
+\]
+
+\subsection{Basis regularization}
+
+Use a discrete smoothness penalty
+\[
+J_{\Delta s}
+=
+\lambda_{\Delta s}
+\sum_j(s_{j+1}-s_j)^2
+\]
+and a terminal-level penalty
+\[
+J_{\infty}
+=
+\lambda_\infty
+\sum_j w_j(s_j-s_\infty)^2.
+\]
+
+The weights $w_j$ should increase with maturity.  The parameter $s_\infty$ may be estimated or supplied as a configuration prior.
+
+\subsection{Funding-event terms}
+
+Define sparse event basis functions
+\[
+g_k(t)
+\]
+for selected month-end, quarter-end, or year-end windows:
+\[
+s_{\mathrm{event}}(t)=\sum_k a_kg_k(t).
+\]
+
+Penalize
+\[
+J_{\mathrm{event}}
+=
+\lambda_{\mathrm{event}}\sum_k a_k^2
+\]
+strongly.
+
+The event terms should be inactive unless the futures market provides clear evidence for them.
+
+\section{Stage 3: SOFR futures pricing}
+
+\subsection{Compounded reference rate}
+
+For a contract with daily fixing sequence $(r_i,d_i)$,
+\[
+R_{\mathrm{comp}}
+=
+\left[
+\prod_i
+\left(1+\frac{d_i}{360}r_i\right)-1
+\right]\frac{360}{D},
+\qquad
+D=\sum_i d_i.
+\]
+
+For dates already fixed, use realized SOFR.  For future fixing dates, evaluate the current forward-overnight model.
+
+\subsection{Numerically stable compounding}
+
+Do not form a long product directly if avoidable.  Compute
+\[
+L=\sum_i \log\left(1+\frac{d_i}{360}r_i\right),
+\]
+then
+\[
+R_{\mathrm{comp}}=(e^L-1)\frac{360}{D}.
+\]
+
+For very small $L$, use numerically stable functions analogous to ``log1p'' and ``expm1''.
+
+\subsection{Curve-to-contract mapping}
+
+In the 0--2Y region, future overnight rates are generated from the event-time flat-forward representation.
+
+Beyond 2Y, a SOFR futures contract should be priced from the B-spline curve even if futures remain liquid.  The representation boundary and the futures-liquidity boundary are independent.
+
+\section{Stage 4: futures convexity calibration}
+
+\subsection{Initial functional form}
+
+Start with one scalar convexity-volatility parameter $\sigma_c$:
+\[
+\CA_k
+=
+\frac12\sigma_c^2T_{1,k}T_{2,k}.
+\]
+
+Then
+\[
+F_k^{\mathrm{adj}}
+=
+F_k^{\mathrm{fut}}-\CA_k.
+\]
+
+\subsection{Calibration instrument set}
+
+Use liquid SOFR swaps in the overlap region, initially 2Y, 3Y, 4Y, and 5Y:
+\[
+\widehat{\sigma}_c
+=
+\arg\min_{\sigma_c}
+\sum_{n=2}^{5}
+w_n
+\left[
+S_n^{\mathrm{model}}(\sigma_c)
+-
+S_n^{\mathrm{mkt}}
+\right]^2.
+\]
+
+The first version should use one parameter.  Only add maturity dependence if residuals display a stable systematic pattern across many dates.
+
+\subsection{Parameter transformation}
+
+Enforce
+\[
+\sigma_c>0
+\]
+by optimizing an unconstrained variable $x_c$ and mapping
+\[
+\sigma_c=\exp(x_c)
+\]
+or by using a softplus transformation.
+
+\subsection{Convexity diagnostics}
+
+Report:
+
+\begin{itemize}
+\item fitted $\sigma_c$;
+\item adjustment in basis points for each SOFR futures contract;
+\item 2Y--5Y swap residuals before and after convexity calibration;
+\item historical stability of $\sigma_c$;
+\item whether the inferred adjustment remains monotone and approximately quadratic in horizon.
+\end{itemize}
+
+\section{Stage 5: hybrid forward-curve representation}
+
+\subsection{Short end}
+
+For $T\le T_*=2$ years,
+\[
+f(T)=f_j
+\]
+on event-defined intervals.
+
+The discount factor is exact:
+\[
+P(0,T)
+=
+\exp\left[-\sum_j f_j\Delta T_j\right]
+\]
+with a partial contribution from the final interval when necessary.
+
+\subsection{Cubic B-spline region}
+
+For $T>T_*$,
+\[
+f(T)=\bm B(T)\bm c.
+\]
+
+Use interior knots every 0.5 years.  Extend the numerical basis beyond the economically important horizon; a default of 50Y is appropriate if 40Y market information is used.
+
+\subsection{Boundary knot convention}
+
+Use a clamped/open cubic B-spline basis.  The endpoint knot should have multiplicity four for degree three.  Interior knots appear once unless a deliberate loss of smoothness is desired.
+
+The basis constructor should return:
+
+\begin{lstlisting}
+basis(T)             -> B(T)
+basis_derivative(T,1)-> B'(T)
+basis_derivative(T,2)-> B''(T)
+basis_derivative(T,3)-> B'''(T)
+basis_integral(T0,T1)-> integral B(u) du
+\end{lstlisting}
+
+\subsection{Integrated basis}
+
+Precompute
+\[
+\bm I(T)=\int_{T_*}^{T}\bm B(u)\dd u.
+\]
+
+Then
+\[
+P(0,T)=P(0,T_*)\exp[-\bm I(T)\bm c].
+\]
+
+Never perform generic numerical quadrature of $f$ for every discount-factor evaluation inside the optimizer.
+
+\section{Stage 6: join conditions at two years}
+
+\subsection{Hard level continuity}
+
+Require
+\[
+f(T_*^-)=f(T_*^+).
+\]
+
+This can be enforced by eliminating one spline degree of freedom, by a linear equality constraint, or by a very large residual penalty.  A direct linear constraint or coefficient elimination is preferred.
+
+\subsection{Soft slope condition}
+
+The event-time front end has zero derivative within the last step, but imposing
+\[
+f'(T_*^+)=0
+\]
+exactly may distort nearby swap fitting.
+
+Use
+\[
+r_{\mathrm{join}}
+=
+\sqrt{\lambda_{\mathrm{join}}}
+\left[
+f'(T_*^+)-s_*
+\right],
+\]
+where $s_*=0$ initially.
+
+\section{Stage 7: spline roughness matrices}
+
+\subsection{Ordinary roughness}
+
+For the 2Y--10Y region:
+\[
+J_2
+=
+\lambda_2
+\int_{2}^{10}
+[f''(T)]^2\dd T
+=
+\lambda_2\bm c^\top \Rtwo\bm c,
+\]
+with
+\[
+\Rtwo
+=
+\int_{2}^{10}
+\bm B''(T)^\top\bm B''(T)\dd T.
+\]
+
+\subsection{Parabolic roughness}
+
+For the long end:
+\[
+J_3
+=
+\lambda_3
+\int_{10}^{T_{\max}}
+w_3(T)[f'''(T)]^2\dd T
+=
+\lambda_3\bm c^\top\Rthree\bm c.
+\]
+
+This penalty favors locally quadratic forward curves because its null space is quadratic.
+
+\subsection{Smooth maturity transition}
+
+Avoid a hard discontinuity in the penalty around 10Y or 25Y.  Use smooth weighting functions, for example logistic ramps:
+\[
+w(T)
+=
+\frac{1}{1+\exp[-a(T-T_0)]}.
+\]
+
+The production penalty can be written
+\[
+J_{\mathrm{rough}}
+=
+\int
+\left[
+\lambda_2(T)[f''(T)]^2
++
+\lambda_3(T)[f'''(T)]^2
+\right]\dd T.
+\]
+
+\subsection{Numerical construction}
+
+Because cubic B-splines are piecewise polynomials, construct $\Rtwo$ and $\Rthree$ once per knot grid.  Acceptable approaches are:
+
+\begin{enumerate}[label=\arabic*.]
+\item exact polynomial integration on each knot interval;
+\item high-order Gauss--Legendre quadrature on each knot interval.
+\end{enumerate}
+
+The matrices should be symmetric by construction.  After construction, symmetrize numerically:
+\[
+R\leftarrow\frac12(R+R^\top).
+\]
+
+Check that all eigenvalues are nonnegative up to numerical tolerance.
+
+\section{Stage 8: SOFR swap pricing}
+
+\subsection{Idealized formula}
+
+For a spot-starting par OIS swap:
+\[
+S_n
+=
+\frac{1-P(0,T_n)}
+{\sum_{j=1}^{n}\alpha_jP(0,T_j)}.
+\]
+
+Production code should use actual effective dates, payment dates, payment lags, holiday adjustments, and day counts.
+
+\subsection{Pricing interface}
+
+The pricer should expose:
+
+\begin{lstlisting}
+par_rate(curve, swap) -> rate
+npv(curve, swap, fixed_rate) -> value
+par_rate_jacobian(curve, swap) -> vector
+\end{lstlisting}
+
+The curve should be passed through an interface rather than by exposing raw spline coefficients to the instrument pricer.
+
+\section{Analytic Jacobians}
+
+\subsection{Discount-factor derivatives}
+
+For $T>T_*$,
+\[
+\frac{\partial P(0,T)}{\partial c_k}
+=
+-P(0,T)I_k(T).
+\]
+
+Vector form:
+\[
+\nabla_{\bm c}P(0,T)
+=
+-P(0,T)\bm I(T).
+\]
+
+\subsection{Swap-rate derivatives}
+
+Let
+\[
+N_n=1-P_n,\qquad
+A_n=\sum_j\alpha_jP_j,\qquad
+S_n=N_n/A_n.
+\]
+
+Then
+\[
+\nabla S_n
+=
+\frac{(\nabla N_n)A_n-N_n(\nabla A_n)}{A_n^2},
+\]
+where
+\[
+\nabla N_n=P_n\bm I(T_n)
+\]
+and
+\[
+\nabla A_n
+=
+-\sum_j
+\alpha_jP_j\bm I(T_j).
+\]
+
+\subsection{Regularization Jacobians}
+
+Instead of adding the quadratic penalty directly to a scalar objective, factor
+\[
+R=L^\top L
+\]
+using an eigenvalue or Cholesky-like square-root factorization and append residuals
+\[
+\bm r_{\mathrm{rough}}=\sqrt{\lambda}\,L\bm c.
+\]
+
+Then the regularization Jacobian is simply
+\[
+J_{\mathrm{rough}}=\sqrt{\lambda}\,L.
+\]
+
+This lets the entire calibration use a least-squares solver.
+
+\subsection{Jacobian verification}
+
+Every analytic Jacobian should be checked against central finite differences in unit tests:
+\[
+\frac{\partial q}{\partial x_k}
+\approx
+\frac{q(x+h e_k)-q(x-h e_k)}{2h}.
+\]
+
+The finite-difference code is a test utility only and should not be used by the production solver unless an analytic derivative is unavailable.
+
+\section{Residual construction}
+
+\subsection{Quote residuals}
+
+Normalize all market residuals to comparable units.  A convenient choice is basis points:
+\[
+r_i^{\mathrm{mkt}}
+=
+\frac{q_i^{\mathrm{model}}-q_i^{\mathrm{mkt}}}
+{\sigma_i^{\mathrm{quote}}},
+\]
+where $\sigma_i^{\mathrm{quote}}$ is a quote-error scale such as:
+
+\begin{itemize}
+\item half bid/ask width;
+\item a configured minimum tolerance;
+\item liquidity-adjusted standard error.
+\end{itemize}
+
+If no bid/ask data are available, choose instrument-family scales explicitly rather than relying on raw numerical magnitude.
+
+\subsection{Complete residual vector}
+
+A joint residual vector may be organized as
+\[
+\bm r(\bm x)
+=
+\begin{bmatrix}
+\bm r_{FF}\\
+\bm r_{SR3}\\
+\bm r_{\mathrm{swap}}\\
+\bm r_{\mathrm{basis}}\\
+\bm r_{\mathrm{event}}\\
+\bm r_{\mathrm{join}}\\
+\bm r_{f''}\\
+\bm r_{f'''}\\
+\bm r_{\mathrm{tail}}
+\end{bmatrix}.
+\]
+
+The least-squares objective is
+\[
+\min_{\bm x}\frac12\|\bm r(\bm x)\|^2.
+\]
+
+\subsection{Do not let regularization overwhelm market fit}
+
+Regularization strengths should be calibrated such that liquid instruments are fit comfortably within normal market noise.  A useful operational hierarchy is:
+
+\[
+\text{liquid market fit}
+\gg
+\text{shape preference}
+\gg
+\text{aesthetic smoothness}.
+\]
+
+\section{Parameter vector and transformations}
+
+A fully joint parameter vector could be
+\[
+\bm x=
+\left[
+\bm e,\,
+\bm s,\,
+\bm a_{\mathrm{event}},\,
+x_c,\,
+\bm c
+\right].
+\]
+
+However, version 1 should use staged calibration wherever possible to improve debuggability.
+
+Use parameter transformations for constrained quantities:
+
+\begin{center}
+\begin{tabular}{lll}
+\toprule
+Quantity & Constraint & Suggested transform\\
+\midrule
+Convexity volatility & $\sigma_c>0$ & $\sigma_c=e^{x_c}$\\
+Volatility curve & $\sigma(T)>0$ & $\sigma(T)=\mathrm{softplus}(v(T))$\\
+Liquidity weight & $0\le w\le1$ & data/configuration, not optimized\\
+Long-run basis if bounded & optional & logistic transform\\
+\bottomrule
+\end{tabular}
+\end{center}
+
+Spline coefficients themselves should remain unconstrained unless a specific economic constraint is imposed.
+
+\section{Initialization}
+
+\subsection{Front end}
+
+Initialize EFFR steps from the direct Fed Funds futures solve.
+
+Initialize the SOFR--EFFR basis from nearby observed SOFR minus EFFR averages, with the remaining intervals set near $s_\infty$.
+
+\subsection{Convexity}
+
+Use a historically typical or previous-day $\sigma_c$ as the starting point.  On the first historical date, a small positive value is adequate because the overlap calibration is one-dimensional.
+
+\subsection{Spline coefficients}
+
+Construct an initial smooth forward curve from swap par rates by:
+
+\begin{enumerate}[label=\arabic*.]
+\item creating a coarse zero/discount approximation;
+\item converting it to approximate forward values at spline Greville abscissae or a maturity grid;
+\item least-squares projecting those values onto the B-spline basis.
+\end{enumerate}
+
+The previous day's spline coefficients, mapped onto the same knot grid, should be the preferred production initial guess.
+
+\section{Solver strategy}
+
+\subsection{Development solver}
+
+For the first implementation, use a nonlinear least-squares method supporting analytic Jacobians and robust trust-region steps.
+
+The solver should receive:
+
+\begin{lstlisting}
+residual_vector(x)
+residual_jacobian(x)
+initial_guess
+parameter_scaling
+termination_tolerances
+\end{lstlisting}
+
+\subsection{Scaling}
+
+Parameter scales matter because rates, event-basis amplitudes, and spline coefficients may differ materially.
+
+Either nondimensionalize parameters internally or provide a solver scale vector.
+
+\subsection{Termination}
+
+Do not accept solver success based only on the numerical status flag.  Require:
+
+\begin{itemize}
+\item small market residuals;
+\item acceptable first-order optimality;
+\item no unexpected parameter blow-up;
+\item stable long-end forward derivatives;
+\item no severe Jacobian conditioning problem.
+\end{itemize}
+
+\subsection{Bid/ask constrained version}
+
+A later production enhancement can minimize roughness subject to
+\[
+q_i^{\mathrm{bid}}
+\le
+q_i^{\mathrm{model}}
+\le
+q_i^{\mathrm{ask}}.
+\]
+
+This requires a constrained nonlinear optimizer.  It should be implemented only after the residual-based version is stable and fully tested.
+
+\section{Liquidity handoff between futures and swaps}
+
+\subsection{Futures weights}
+
+Assign each SOFR futures contract a liquidity weight
+\[
+w_k^F\in[0,1].
+\]
+
+Inputs may include:
+
+\begin{itemize}
+\item bid/ask width;
+\item volume;
+\item open interest;
+\item distance from the currently liquid strip;
+\item a manual override.
+\end{itemize}
+
+The weight should decline gradually rather than switch abruptly from one to zero.
+
+\subsection{Avoiding double counting}
+
+If 2Y--5Y swaps are used to calibrate convexity, do not treat the resulting convexity-adjusted futures and the same swaps as statistically independent observations in a second objective.
+
+The recommended version-1 sequence is:
+
+\begin{enumerate}[label=\arabic*.]
+\item calibrate convexity from the overlap;
+\item freeze convexity;
+\item fit the curve with a carefully defined set of quote weights.
+\end{enumerate}
+
+The later joint version should include every raw market observation only once.
+
+\section{Tail treatment}
+
+\subsection{Do not impose a fixed parabola indefinitely}
+
+The long-end prior is ``slowly evolving local parabola,'' not one global quadratic.
+
+Use the $f'''$ penalty and a smooth transition in penalty strength.
+
+\subsection{Optional tail constraints}
+
+Possible soft tail conditions are:
+
+\[
+f'''(T)\rightarrow0,
+\]
+\[
+f''(T)\rightarrow0 \quad \text{only very far out},
+\]
+or, once Merton inference is active,
+\[
+\sigma(T)\rightarrow0.
+\]
+
+Avoid imposing
+\[
+f'(T_{\max})=0
+\]
+unless historical validation supports that asymptotic behavior.
+
+\subsection{Endpoint protection}
+
+The spline domain should extend beyond the last economically important maturity.  If 40Y is used, 50Y is a reasonable default computational endpoint.
+
+\section{Economic inference module: fixed-MPR Merton/Fisher layer}
+
+\subsection{Purpose}
+
+This module is initially diagnostic.  It takes the fitted curve and asks whether a one-factor normal short-rate model with one MPR across maturity can explain the observed long-end shape economically.
+
+The model is
+\[
+\dd r_t
+=
+\mu_P(t)\dd t+\sigma(t)\dd W_t^P,
+\]
+with one scalar daily market price of risk $\theta$ fixed across maturity.
+
+Under $\Q$:
+\[
+\mu_Q(t)=\mu_P(t)-\theta\sigma(t).
+\]
+
+The forward curvature satisfies
+\[
+\boxed{
+f''(T)=\mu_P'(T)-\theta\sigma'(T)-\sigma^2(T).
+}
+\]
+
+\subsection{Volatility representation}
+
+Represent a latent unconstrained function
+\[
+v(T)=\sum_k v_k C_k(T),
+\]
+on a \emph{coarser} basis than the market spline.
+
+Map it to positive volatility:
+\[
+\sigma(T)=\operatorname{softplus}(v(T))
+\]
+or
+\[
+\sigma(T)=e^{v(T)}.
+\]
+
+A coarse basis is essential.  The economic inference layer should not have as many degrees of freedom as the market curve.
+
+\subsection{Physical drift representation}
+
+Use a low-dimensional specification for $\mu_P(T)$ or $\mu_P'(T)$.  Examples include:
+
+\begin{enumerate}[label=\arabic*.]
+\item piecewise constant $\mu_P(T)$ over broad maturity regions;
+\item a low-order spline with very few knots;
+\item an externally estimated physical expectation curve.
+\end{enumerate}
+
+Do not let $\mu_P(T)$ be an arbitrary dense spline, or it will absorb the curvature identity and destroy identification.
+
+\subsection{Daily MPR}
+
+Optimize one scalar
+\[
+\theta_{\mathrm{day}}
+\]
+for the whole maturity cross-section.
+
+It may change from one calibration date to another, but not with bond maturity on the same date.
+
+\subsection{Volatility anchor}
+
+Use the convexity calibration as an anchor for the short/intermediate volatility scale.
+
+For example:
+\[
+r_{\mathrm{vol-anchor}}
+=
+\frac{
+\bar\sigma_{0-5Y}-\sigma_c
+}{
+s_{\mathrm{anchor}}
+}.
+\]
+
+The exact mapping between $\sigma_c$ and the Merton $\sigma(T)$ may later be refined; version 1 should treat it as a calibrated scale relationship rather than silently assuming identity if the underlying convexity formulas differ.
+
+\subsection{Long-end boundary}
+
+Impose a soft condition
+\[
+\sigma(T_{\max})\approx0
+\]
+with a small positive floor rather than an exact numerical zero.
+
+Also penalize excessive curvature of $\sigma(T)$:
+\[
+J_{\sigma}
+=
+\lambda_\sigma
+\int[\sigma''(T)]^2\dd T.
+\]
+
+\subsection{Inference residual}
+
+On a long-end grid $T_g$, define
+\[
+r_g^{M}
+=
+\frac{
+f''(T_g)
+-
+\mu_P'(T_g)
++
+\theta\sigma'(T_g)
++
+\sigma^2(T_g)
+}{
+s_M(T_g)
+}.
+\]
+
+Then estimate
+\[
+\{\theta,\bm v,\bm m\}
+\]
+from the Merton residual plus volatility-anchor, smoothness, and tail penalties.
+
+\subsection{Outputs}
+
+The module should return:
+
+\begin{itemize}
+\item $\widehat{\theta}_{\mathrm{day}}$;
+\item $\widehat{\sigma}(T)$;
+\item $\widehat{\mu}_P(T)$;
+\item model-implied versus observed $f''(T)$;
+\item decomposition of $f(T)$ into expectations, MPR, and convexity components;
+\item an identification/conditioning diagnostic.
+\end{itemize}
+
+\section{Potential second-generation feedback from the Merton layer}
+
+Only after historical validation should the market-curve objective include
+\[
+J_{\mathrm{Merton}}
+=
+\lambda_M
+\int
+w_M(T)
+\left[
+f''(T)
+-
+\{\mu_P'(T)-\theta\sigma'(T)-\sigma^2(T)\}
+\right]^2\dd T.
+\]
+
+This should remain a \emph{soft prior}.  Liquid swap quotes must dominate.
+
+A practical rollout is:
+
+\begin{enumerate}[label=\arabic*.]
+\item version 1: Merton layer diagnostic only;
+\item version 2: report Merton-implied long-end shape but do not calibrate to it;
+\item version 3: weak Merton penalty in sparse long-end regions;
+\item version 4: historical comparison against alternative multifactor regularizers.
+\end{enumerate}
+
+\section{Risk and bump analysis}
+
+\subsection{Quote-to-curve Jacobian}
+
+At the solution, let
+\[
+J=\frac{\partial \bm r}{\partial \bm x}.
+\]
+
+The local response to a quote perturbation can be approximated from the linearized normal equations.
+
+Store or reconstruct the relevant factorization of
+\[
+J^\top J
+\]
+to calculate local parameter sensitivities efficiently.
+
+\subsection{Standard bump tests}
+
+For every calibration instrument, bump the quote by $1$ bp and recompute:
+
+\[
+\Delta f(T),\qquad
+\Delta P(0,T),\qquad
+\Delta S_j.
+\]
+
+The response should be economically localized.  A 1bp 20Y swap bump should not cause a large alternating 12Y/17Y/30Y oscillation.
+
+\subsection{Condition numbers}
+
+Monitor:
+
+\[
+\kappa(J),
+\qquad
+\kappa(J^\top J),
+\]
+with appropriate scaling.
+
+A sudden increase in conditioning problems may indicate:
+
+\begin{itemize}
+\item missing/illiquid inputs;
+\item a bad knot/end-point configuration;
+\item too little roughness penalty;
+\item excessive overlap between basis and event parameters.
+\end{itemize}
+
+\section{Calibration diagnostics and acceptance report}
+
+Every successful calibration should create a structured report containing at least:
+
+\begin{longtable}{p{0.32\textwidth}p{0.58\textwidth}}
+\toprule
+\textbf{Diagnostic} & \textbf{Required content}\\
+\midrule
+Market fit & Model-minus-market residual for every contract\\
+Front-end policy path & EFFR level and jump at every FOMC interval\\
+SOFR basis & Structural spread, event adjustments, terminal basis\\
+Convexity & $\sigma_c$ and adjustment per SR3 contract\\
+Spline shape & $f,f',f'',f'''$ on standard maturity grid\\
+Roughness & Regional values of $\int(f'')^2$ and $\int(f''')^2$\\
+Join & Level and slope mismatch at 2Y\\
+Solver & Iterations, optimality, status, objective components\\
+Conditioning & Jacobian singular values / condition metrics\\
+Bump stability & Selected 1bp quote-response plots/statistics\\
+Merton inference & $\theta$, $\sigma(T)$, residual curvature fit, identification score\\
+\bottomrule
+\end{longtable}
+
+Calibration should fail loudly if any hard acceptance criterion is violated.
+
+\section{Unit-test specification}
+
+\subsection{Date and calendar tests}
+
+Test:
+
+\begin{itemize}
+\item leap years;
+\item month-end;
+\item weekends and holidays;
+\item FOMC meeting/effective-date mapping;
+\item fixing carry across nonbusiness days;
+\item current-month partially realized futures.
+\end{itemize}
+
+\subsection{Fed Funds futures synthetic test}
+
+Choose known step levels $\bm e^{\mathrm{true}}$, generate synthetic monthly futures averages, and verify that the frontend solver recovers the original steps to numerical precision when the system is identified.
+
+\subsection{SOFR futures compounding test}
+
+For a constant overnight rate $r$, verify:
+\[
+R_{\mathrm{comp}}
+=
+\left[
+\prod_i
+\left(1+\frac{d_i}{360}r\right)-1
+\right]\frac{360}{D}.
+\]
+
+Compare the log-domain implementation with the direct product for moderate values.
+
+\subsection{B-spline basis tests}
+
+Verify:
+
+\begin{itemize}
+\item partition of unity;
+\item local support;
+\item continuity of $f,f',f''$ at interior knots;
+\item analytic antiderivative against high-accuracy numerical quadrature;
+\item derivative evaluation against finite differences.
+\end{itemize}
+
+\subsection{Penalty tests}
+
+For a linear forward curve:
+\[
+\Rtwo \text{ penalty}=0
+\]
+up to numerical tolerance.
+
+For a quadratic forward curve:
+\[
+\Rthree \text{ penalty}=0.
+\]
+
+For a cubic forward curve with nonzero cubic term:
+\[
+\Rthree \text{ penalty}>0.
+\]
+
+\subsection{Discount-factor tests}
+
+For constant forward $f(T)=c$:
+\[
+P(0,T)=e^{-cT}.
+\]
+
+For a known quadratic $f(T)$, compare spline-integrated discount factors with the analytic integral.
+
+\subsection{Swap-pricer tests}
+
+Construct a synthetic discount curve, calculate a par swap rate, create a swap with that fixed rate, and verify NPV $\approx0$.
+
+\subsection{Jacobian tests}
+
+Check analytic discount-factor and swap-rate derivatives against central finite differences.
+
+Require relative/absolute error thresholds appropriate to the scale of each derivative.
+
+\subsection{End-to-end synthetic recovery}
+
+Generate a synthetic curve from the same hybrid parameterization, create synthetic Fed Funds futures, SOFR futures, and swaps, optionally add controlled noise, then calibrate.
+
+Test:
+
+\begin{itemize}
+\item instrument recovery;
+\item forward-curve recovery;
+\item robustness as market inputs become sparse;
+\item effect of increasing/decreasing regularization;
+\item known Merton volatility/MPR recovery in specially constructed synthetic cases.
+\end{itemize}
+
+\section{Historical backtesting protocol}
+
+Before production use, run the builder over a long daily history.
+
+For each day record:
+
+\[
+\text{market residuals},
+\quad
+f(T),
+\quad
+f''(T),
+\quad
+\sigma_c,
+\quad
+\theta_{\mathrm{day}},
+\quad
+\sigma(T),
+\quad
+\text{condition metrics}.
+\]
+
+Evaluate:
+
+\begin{enumerate}[label=\arabic*.]
+\item distribution of quote errors by maturity/instrument family;
+\item frequency of bid/ask violations;
+\item day-over-day forward changes;
+\item stability of the 20Y--50Y curvature;
+\item stability and economic plausibility of inferred $\sigma(T)$;
+\item stability of daily MPR;
+\item sensitivity to removing one long-dated swap;
+\item sensitivity to changing the last liquid futures contract;
+\item out-of-sample holdout performance.
+\end{enumerate}
+
+The regularization constants should be chosen from this historical exercise, not optimized independently every day from one cross-section.
+
+\section{Logging and reproducibility}
+
+Every calibration should log:
+
+\begin{itemize}
+\item configuration hash/version;
+\item market snapshot identifier;
+\item code version;
+\item initial parameter vector;
+\item final parameter vector;
+\item objective decomposition;
+\item solver status;
+\item warnings;
+\item elapsed iterations (not merely wall-clock time);
+\item final diagnostics.
+\end{itemize}
+
+A historical calibration should be exactly reproducible from the stored configuration and market snapshot.
+
+\section{Performance considerations}
+
+The first implementation does not require aggressive optimization, but the following choices should be made from the beginning:
+
+\begin{enumerate}[label=\arabic*.]
+\item Vectorize basis evaluation on all required cash-flow dates.
+\item Cache spline basis values, derivatives, and integrated basis values for fixed schedules.
+\item Cache penalty matrices.
+\item Precompute instrument date schedules.
+\item Avoid Python loops in inner objective evaluations where simple array operations are available.
+\item Use sparse matrices if the parameter set becomes materially larger; B-spline support makes many Jacobian blocks sparse or banded.
+\end{enumerate}
+
+Correctness and diagnostics take priority over micro-optimization in version 1.
+
+\section{Recommended implementation milestones}
+
+\subsection*{Milestone 1: deterministic mathematical core}
+
+Implement:
+
+\begin{itemize}
+\item calendars and schedules;
+\item cubic B-spline basis and antiderivatives;
+\item hybrid curve object;
+\item discount factors;
+\item OIS swap pricing;
+\item analytic Jacobians;
+\item $\Rtwo$ and $\Rthree$ matrices.
+\end{itemize}
+
+Use synthetic data only.
+
+\subsection*{Milestone 2: front-end market instruments}
+
+Implement:
+
+\begin{itemize}
+\item Fed Funds futures event-time solver;
+\item SOFR--EFFR basis;
+\item realized/future SOFR compounding;
+\item SOFR futures pricer.
+\end{itemize}
+
+\subsection*{Milestone 3: convexity and full curve calibration}
+
+Implement:
+
+\begin{itemize}
+\item quadratic convexity adjustment;
+\item 2Y--5Y convexity calibration;
+\item weighted spline residuals;
+\item full solver;
+\item market-fit report.
+\end{itemize}
+
+\subsection*{Milestone 4: stability and historical testing}
+
+Add:
+
+\begin{itemize}
+\item previous-day initialization;
+\item 1bp bump framework;
+\item conditioning diagnostics;
+\item daily history runner;
+\item holdout tests.
+\end{itemize}
+
+\subsection*{Milestone 5: Merton/Fisher inference}
+
+Add:
+
+\begin{itemize}
+\item coarse positive volatility basis;
+\item fixed daily MPR parameter;
+\item physical-drift parameterization;
+\item curvature-identity fit;
+\item long-end volatility boundary;
+\item economic decomposition report.
+\end{itemize}
+
+\section{End-to-end calibration pseudocode}
+
+The complete first-generation workflow is:
+
+\begin{lstlisting}
+INPUT:
+    valuation date
+    FOMC schedule
+    Fed Funds futures
+    realized EFFR
+    SOFR futures
+    realized SOFR
+    SOFR swap quotes
+    liquidity metadata
+    CurveConfig
+
+1. Build all calendars, schedules, day weights, and model times.
+
+2. FED FUNDS FRONT END
+    Build Fed Funds design matrix.
+    Remove realized current-month contribution.
+    Solve EFFR FOMC-step levels.
+    Validate rank, residuals, and jump sensitivities.
+
+3. INITIAL SOFR BASIS
+    Initialize FOMC-interval SOFR-EFFR spread.
+    Initialize sparse funding-event adjustments.
+
+4. CONVEXITY
+    For trial sigma_c:
+        convert SOFR futures to adjusted forward information;
+        construct temporary short SOFR curve;
+        price 2Y, 3Y, 4Y, 5Y swaps.
+    Calibrate sigma_c.
+    Freeze sigma_c for version-1 curve fit.
+
+5. SPLINE SETUP
+    Build 0.5Y cubic B-spline knots from 2Y to 50Y.
+    Precompute B, B', B'', B''' and integrated B on all
+    futures reference dates and swap cash-flow dates.
+    Precompute R2 and R3 roughness matrices.
+
+6. CURVE CALIBRATION
+    Parameter vector:
+        SOFR basis levels,
+        event adjustments,
+        spline coefficients
+        (EFFR and sigma_c held fixed in staged version).
+
+    Residual vector:
+        SOFR futures residuals,
+        SOFR swap residuals,
+        basis smoothness,
+        event shrinkage,
+        2Y join residual,
+        R2 roughness,
+        R3 parabolic roughness,
+        optional tail residual.
+
+    Solve nonlinear least squares with analytic Jacobian.
+
+7. ACCEPTANCE
+    Check quote fit.
+    Check join.
+    Check curvature.
+    Check condition number.
+    Run selected bump diagnostics.
+    If failed, reject calibration.
+
+8. CURVE OUTPUT
+    Store CurveState.
+    Produce P(0,T), f(T), f'(T), f''(T), f'''(T).
+    Produce calibration report.
+
+9. MERTON/FISHER DIAGNOSTIC
+    Using fitted f'':
+        fit coarse positive sigma(T),
+        one daily MPR theta,
+        low-dimensional mu_P(T),
+        convexity-volatility anchor,
+        sigma(Tmax) ~ 0,
+        volatility smoothness.
+
+    Report inferred sigma(T), theta, decomposition, and
+    identification diagnostics.
+
+OUTPUT:
+    calibrated hybrid curve
+    calibration diagnostics
+    optional Merton/Fisher economic inference
+\end{lstlisting}
+
+\section{Definition of ``done'' for the first Python implementation}
+
+The first implementation should be considered complete only when all of the following are true:
+
+\begin{enumerate}[label=\arabic*.]
+\item A synthetic curve can be recovered from synthetic instruments.
+\item Fed Funds futures reproduce the intended FOMC step path.
+\item SOFR futures compounding handles realized and projected fixings correctly.
+\item The convexity parameter prices the 2Y--5Y overlap in a controlled way.
+\item The hybrid curve is continuous at 2Y.
+\item The B-spline discount factors agree with analytic benchmark curves.
+\item Analytic Jacobians agree with finite differences.
+\item Liquid swap residuals satisfy configured tolerances.
+\item Long-end forward rates do not exhibit uncontrolled oscillations.
+\item One-basis-point input bumps produce stable, interpretable curve responses.
+\item Historical calibrations can be replayed exactly.
+\item The Merton/Fisher inference module can be disabled without changing the production curve.
+\item In synthetic Merton cases, the inference module recovers the known volatility/MPR parameters within numerical tolerance.
+\end{enumerate}
+
+\section{Final implementation principle}
+
+The curve builder should remain a market-calibration engine first and an economic model second.
+
+The preferred hierarchy is:
+\[
+\boxed{
+\text{market observables}
+\;\Longrightarrow\;
+\text{stable instantaneous-forward curve}
+\;\Longrightarrow\;
+\text{economic inference}.
+}
+\]
+
+The Merton/Fisher framework provides a powerful explanation for the slowly evolving parabolic long end and a disciplined way to infer latent short-rate risk.  It should improve the curve where market information is sparse, but it should not be allowed to override liquid market observations.
+
+This separation provides a clean path from the initial one-factor implementation to future extensions, including the possible addition of level, slope, and curvature factors, without requiring the production curve architecture to be rewritten.
+
+\begin{thebibliography}{99}
+
+\bibitem{FNZ1995}
+Fisher, M., Nychka, D., and Zervos, D. (1995).
+``Fitting the Term Structure of Interest Rates with Smoothing Splines.''
+Finance and Economics Discussion Series, Federal Reserve Board.
+
+\bibitem{Fisher2001}
+Fisher, M. (2001).
+``Forces That Shape the Yield Curve: Parts 1 and 2.''
+Federal Reserve Bank of Atlanta Working Paper 2001-3.
+
+\bibitem{Waggoner1997}
+Waggoner, D. F. (1997).
+``Spline Methods for Extracting Interest Rate Curves from Coupon Bond Prices.''
+Federal Reserve Bank of Atlanta Working Paper 97-10.
+
+\bibitem{Wahba1990}
+Wahba, G. (1990).
+\textit{Spline Models for Observational Data}.
+SIAM.
+
+\bibitem{deBoor1978}
+de Boor, C. (1978).
+\textit{A Practical Guide to Splines}.
+Springer.
+
+\end{thebibliography}
+
+\end{document}

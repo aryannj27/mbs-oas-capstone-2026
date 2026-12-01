@@ -1,0 +1,13 @@
+Valuation date: 2026-08-31 (production SOFR/OIS curve, instructor package, previous-day state; unchanged)
+Model time: years ACT/365F from the valuation date
+LMM grid: quarterly resets T_i = i/4; 120 forwards to 30Y (Stage A), 200 forwards to 50Y (Stage B on)
+Accrual: delta_i = 0.25 * 365/360 (ACT/360 on the ACT/365F grid), same in forwards, money-market account, annuities
+Measure / clock: spot (money-market) measure, monthly step dt = 1/12 (1/24 check), resets every 3rd month, stub B(t)=B(T_k)(1+delta_k L_k(T_k))^u
+Vol model: sigma_i(t) = q(T_i) g(T_i - t), ABCD g, q log-spline (knots 0,1,2,3,5,7,10,15,20,30; norm 5Y), Deformed PCA3 correlation
+Calibration quotes: 10 SOFR futures-option ATM normal vols + 32 ATM swaption normal vols (USDNvols.xlsx: expiries 0.5,1,2,5,7,10,20,30Y x tenors 2,5,10,30Y)
+Random numbers: PCG64, seed 20261116, batches of 256 antithetic pairs, 2048 pairs for reported results
+Mortgage: WAC/note 7.25%, 360 months, investor coupon 6.00%, monthly payments at t_m = m/12
+Prepayment: four-factor model (prepay_params.csv); s_mort = 2.5% (synthetic-dataset assumption); seasoning ramp 30 months
+Refinancing rate for month m: spot-start 10Y par swap on the LMM path curve at t_m, plus s_mort (I_m = WAC - R_mort(t_m))
+Rates risk: 60 synthetic semiannual par swaps, flat 6M forwards, 11 tents at 0.5,1,2,3,5,7,10,15,20,25,30Y; bumps 1bp and 0.5bp
+Vega: official vol_factor_templates_32.csv (parallel, shape PC1, shape PC2; RMS 1); eta = 1 and 0.5 normal-vol bp; recalibration refits ABCD g and q(T) only (futures-option quotes, curve and correlation fixed); template expiries mapped to quote expiries by rank

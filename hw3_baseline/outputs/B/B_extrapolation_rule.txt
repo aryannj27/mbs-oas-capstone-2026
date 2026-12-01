@@ -1,0 +1,11 @@
+30-50Y extrapolation rule (assumption, not market data)
+For T <= 30Y: P(0,T) = production SOFR/OIS curve (unchanged).
+For T > 30Y: f(0,T) = f30 + f'30 * kappa * (1 - exp(-(T-30)/kappa)),  kappa = 2Y,
+  f30, f'30 = one-sided (left) instantaneous forward level and slope of the production curve at 30Y;
+  log P(0,T) = log P(0,30) - f30 (T-30) - f'30 kappa [ (T-30) - kappa (1 - exp(-(T-30)/kappa)) ].
+  Measured: f30 = 4.29794%, f'30 = -1.060e-04 %/yr, flat level = 4.29773%.
+Continuity: P(0,T) and f(0,T) are continuous at 30Y by construction; f' is continuous too.
+Vol/correlation tail: q(T) flat beyond the last knot (30Y); historical PCA loading rows held at their
+  29.5Y value beyond 29.5Y, then deformed and row-normalised (unit diagonal, PSD).
+Simulation: forwards are labelled by absolute reset date T_i = i/4, i = 0..199; reset forwards are frozen
+  and dropped; the 50Y horizon is NOT replenished.

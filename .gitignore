@@ -1,0 +1,12 @@
+__pycache__/
+*.pyc
+.pytest_cache/
+# team LMM/SMM path files (573 MB) and their cache: shared separately
+capstone_mbs_path_handoff/
+data/rates_handoff/
+data/rates_handoff_cache/
+data/rates_handoff_raw/
+# LaTeX build files
+*.aux
+*.log
+*.out

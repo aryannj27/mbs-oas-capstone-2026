@@ -1,0 +1,86 @@
+[calibrate] 1s
+ model                                                   C  ...  E2_loanmonth_weights
+data                                                       ...                      
+fit: Q66409 FNM30 S-curve                            2.15  ...                  1.17
+holdout: Q66377 FNM30 25bp buckets                   0.81  ...                  0.59
+out-of-sample ages: Q66375 ages 0-60                10.04  ...                  3.07
+out-of-sample ages: Q66386 ages 0-60                 1.52  ...                  0.94
+seasoning: Q66375 in-the-money (25-150bp), ages...  12.56  ...                  2.29
+seasoning: Q66386 out-of-money (I<-100bp), ages...   1.94  ...                  1.18
+
+[6 rows x 4 columns]
+[validate] 283s
+                                                                                   check                                                              observed status
+                                               V1a CPR function, all paths x 360 months                                                  max |dCPR| = 1.1e-16   PASS
+                        V1b price and SE at HW3 base OAS, HW3 engine vs extended engine                                       |dP| = 0.0e+00; |dSE| = 0.0e+00   PASS
+                                                                   V1c OAS at price 100                                                   |dOAS| = 3.1e-13 bp   PASS
+                        V2a noise-free recovery of the 7 E2 parameters from a far start                                                max rel. error 7.3e-16   PASS
+     V2b 200 noisy replications: |bias| small vs MC sd, MC sd / reported SE in [0.5, 2]                                   max |bias|/sd 0.10; sd/SE 0.86-1.29   PASS
+                            V3 holdout RMSE (Q66377 25bp buckets), CPR pts: C / E1 / E2                                                    0.81 / 1.73 / 0.86   PASS
+   V4 universe reconciliation (5 exact overlaps): max |CPR diff| pts; loan-months equal                                                            0.09; True   PASS
+                 V5 Pool A 1Y projected CPR vs BAM 11.7%: |E2 - BAM| vs |C - BAM| (pts)                                         E2 14.3 (+2.6); C 18.8 (+7.1)   PASS
+R1 HW3 LMM (antithetic): E[D(0,t_m)] = P(0,t_m), all 360 dates; tolerance 3.3 SE + 2e-5 max |diff| = 1.2e-03; max |z| = 2.7; max excess over 3.3 SE = 2.1e-16   PASS
+                    R2 HW3 LMM (antithetic): fixed-annuity control vs exact (|z| < 3.0)                                      118.4189 vs 118.3449 (z = +1.63)   PASS
+R3 HW3 LMM (antithetic): common draws across the five sets (corr of S10 at 10y vs base)                                                   min corr = 0.999977   PASS
+                                   R4 HW3 LMM (antithetic): initial mortgage rate = HW3                                  S10(0) 4.3366% + s 2.5000% = 6.8366%   PASS
+                                      R5 HW3 LMM (antithetic): control C OAS vs HW3 LMM                          110.93 (1.44) vs 110.93 (1.44) bp, z = +0.00   PASS
+            R1 team LMM: E[D(0,t_m)] = P(0,t_m), all 360 dates; tolerance 3.3 SE + 2e-5 max |diff| = 9.4e-05; max |z| = 0.5; max excess over 3.3 SE = 6.8e-14   PASS
+                                R2 team LMM: fixed-annuity control vs exact (|z| < 3.0)                                      118.3532 vs 118.3449 (z = +0.20)   PASS
+            R3 team LMM: common draws across the five sets (corr of S10 at 10y vs base)                                                   min corr = 0.999975   PASS
+                                               R4 team LMM: initial mortgage rate = HW3                                  S10(0) 4.4702% + s 2.3664% = 6.8366%   PASS
+                                                  R5 team LMM: control C OAS vs HW3 LMM                          109.30 (1.44) vs 110.93 (1.44) bp, z = -0.80   PASS
+            R1 team SMM: E[D(0,t_m)] = P(0,t_m), all 360 dates; tolerance 3.3 SE + 2e-5 max |diff| = 1.2e-04; max |z| = 0.9; max excess over 3.3 SE = 1.4e-13   PASS
+                                R2 team SMM: fixed-annuity control vs exact (|z| < 3.0)                                      118.3372 vs 118.3449 (z = -0.23)   PASS
+            R3 team SMM: common draws across the five sets (corr of S10 at 10y vs base)                                                   min corr = 0.999958   PASS
+                                               R4 team SMM: initial mortgage rate = HW3                                  S10(0) 4.4702% + s 2.3664% = 6.8366%   PASS
+                                                  R5 team SMM: control C OAS vs HW3 LMM                          109.57 (1.34) vs 110.93 (1.44) bp, z = -0.70   PASS
+[value: HW3 LMM (antithetic)] 297s
+                                   model  price_at_hw3_oas  price_se   oas_bp  oas_se_bp     dV_ds    WAL  lifetime_cpr_pct  cpr_yr1_pct  cpr_yr1_3_pct   dv01  dv01_se  eff_duration  vega01_parallel  vega01_se
+                         C: HW3 control          100.0000    0.0650 110.9304     1.4362 -452.4420 6.5456           11.7988       5.0573        11.7896 0.0548   0.0003        5.4797          -0.0325     0.0007
+                      E1: S-curve refit           99.8261    0.0676 106.6994     1.6459 -411.5694 5.7920           13.5098       5.2870        12.7707 0.0485   0.0002        4.8503          -0.0368     0.0008
+  E2: joint refit + component seasoning           99.3931    0.0697  95.1796     1.8161 -387.6773 5.6032           13.7025      13.5074        16.6931 0.0431   0.0003        4.3128          -0.0374     0.0008
+E2 with loan-month weights (robustness)           99.3425    0.0712  94.0224     1.8413 -391.4421 5.6814           13.4580      13.0991        16.4278 0.0435   0.0003        4.3487          -0.0388     0.0008
+        E2 + HW3 burnout beta (bracket)           99.7840    0.0631 105.7442     1.5161 -417.5020 6.0822           12.6798      13.1990        15.8823 0.0482   0.0003        4.8187          -0.0295     0.0007
+[sweep: HW3 LMM (antithetic)] 441s
+[value: team LMM] 455s
+                                   model  price_at_hw3_oas  price_se   oas_bp  oas_se_bp     dV_ds    WAL  lifetime_cpr_pct  cpr_yr1_pct  cpr_yr1_3_pct   dv01  dv01_se  eff_duration  vega01_parallel  vega01_se
+                         C: HW3 control           99.9261    0.0655 109.3036     1.4422 -454.6677 6.5877           11.7050       5.0400        11.7340 0.0550   0.0003        5.5028          -0.0340     0.0009
+                      E1: S-curve refit           99.7394    0.0684 104.6108     1.6608 -413.4010 5.8295           13.4051       5.2675        12.7107 0.0485   0.0002        4.8503          -0.0385     0.0010
+  E2: joint refit + component seasoning           99.3350    0.0701  93.7243     1.8230 -389.1234 5.6324           13.6160      13.4638        16.6306 0.0430   0.0003        4.2995          -0.0391     0.0010
+E2 with loan-month weights (robustness)           99.2828    0.0718  92.5444     1.8496 -392.9294 5.7116           13.3703      13.0561        16.3668 0.0433   0.0003        4.3344          -0.0405     0.0010
+        E2 + HW3 burnout beta (bracket)           99.7355    0.0632 104.6046     1.5135 -419.2274 6.1144           12.5977      13.1554        15.8175 0.0483   0.0003        4.8254          -0.0309     0.0008
+[sweep: team LMM] 590s
+[value: team SMM] 603s
+                                   model  price_at_hw3_oas  price_se   oas_bp  oas_se_bp     dV_ds    WAL  lifetime_cpr_pct  cpr_yr1_pct  cpr_yr1_3_pct   dv01  dv01_se  eff_duration  vega01_parallel  vega01_se
+                         C: HW3 control           99.9378    0.0610 109.5671     1.3356 -456.8357 6.6137           11.6589       5.0289        11.6747 0.0539   0.0002        5.3918          -0.0350     0.0010
+                      E1: S-curve refit           99.7470    0.0642 104.8281     1.5489 -415.5218 5.8547           13.3488       5.2577        12.6504 0.0472   0.0002        4.7209          -0.0394     0.0011
+  E2: joint refit + component seasoning           99.3466    0.0655  94.1566     1.6899 -392.0997 5.6702           13.5260      13.3945        16.4875 0.0418   0.0003        4.1763          -0.0400     0.0010
+E2 with loan-month weights (robustness)           99.2941    0.0671  92.9731     1.7166 -395.9008 5.7491           13.2839      12.9876        16.2265 0.0421   0.0003        4.2065          -0.0415     0.0010
+        E2 + HW3 burnout beta (bracket)           99.7522    0.0585 105.0444     1.3899 -422.1076 6.1522           12.5190      13.0887        15.6861 0.0473   0.0003        4.7313          -0.0318     0.0009
+[sweep: team SMM] 733s
+                                                                                  check                                                              observed status
+                                               V1a CPR function, all paths x 360 months                                                  max |dCPR| = 1.1e-16   PASS
+                        V1b price and SE at HW3 base OAS, HW3 engine vs extended engine                                       |dP| = 0.0e+00; |dSE| = 0.0e+00   PASS
+                                                                   V1c OAS at price 100                                                   |dOAS| = 3.1e-13 bp   PASS
+       V1d control C reproduces published HW3 OAS / DV01 / parallel Vega01 (same paths)     110.9304 vs 110.9304 bp; 0.05480 vs 0.05480; -0.03253 vs -0.03253   PASS
+                        V2a noise-free recovery of the 7 E2 parameters from a far start                                                max rel. error 7.3e-16   PASS
+     V2b 200 noisy replications: |bias| small vs MC sd, MC sd / reported SE in [0.5, 2]                                   max |bias|/sd 0.10; sd/SE 0.86-1.29   PASS
+                            V3 holdout RMSE (Q66377 25bp buckets), CPR pts: C / E1 / E2                                                    0.81 / 1.73 / 0.86   PASS
+   V4 universe reconciliation (5 exact overlaps): max |CPR diff| pts; loan-months equal                                                            0.09; True   PASS
+                 V5 Pool A 1Y projected CPR vs BAM 11.7%: |E2 - BAM| vs |C - BAM| (pts)                                         E2 14.3 (+2.6); C 18.8 (+7.1)   PASS
+R1 HW3 LMM (antithetic): E[D(0,t_m)] = P(0,t_m), all 360 dates; tolerance 3.3 SE + 2e-5 max |diff| = 1.2e-03; max |z| = 2.7; max excess over 3.3 SE = 2.1e-16   PASS
+                    R2 HW3 LMM (antithetic): fixed-annuity control vs exact (|z| < 3.0)                                      118.4189 vs 118.3449 (z = +1.63)   PASS
+R3 HW3 LMM (antithetic): common draws across the five sets (corr of S10 at 10y vs base)                                                   min corr = 0.999977   PASS
+                                   R4 HW3 LMM (antithetic): initial mortgage rate = HW3                                  S10(0) 4.3366% + s 2.5000% = 6.8366%   PASS
+                                      R5 HW3 LMM (antithetic): control C OAS vs HW3 LMM                          110.93 (1.44) vs 110.93 (1.44) bp, z = +0.00   PASS
+            R1 team LMM: E[D(0,t_m)] = P(0,t_m), all 360 dates; tolerance 3.3 SE + 2e-5 max |diff| = 9.4e-05; max |z| = 0.5; max excess over 3.3 SE = 6.8e-14   PASS
+                                R2 team LMM: fixed-annuity control vs exact (|z| < 3.0)                                      118.3532 vs 118.3449 (z = +0.20)   PASS
+            R3 team LMM: common draws across the five sets (corr of S10 at 10y vs base)                                                   min corr = 0.999975   PASS
+                                               R4 team LMM: initial mortgage rate = HW3                                  S10(0) 4.4702% + s 2.3664% = 6.8366%   PASS
+                                                  R5 team LMM: control C OAS vs HW3 LMM                          109.30 (1.44) vs 110.93 (1.44) bp, z = -0.80   PASS
+            R1 team SMM: E[D(0,t_m)] = P(0,t_m), all 360 dates; tolerance 3.3 SE + 2e-5 max |diff| = 1.2e-04; max |z| = 0.9; max excess over 3.3 SE = 1.4e-13   PASS
+                                R2 team SMM: fixed-annuity control vs exact (|z| < 3.0)                                      118.3372 vs 118.3449 (z = -0.23)   PASS
+            R3 team SMM: common draws across the five sets (corr of S10 at 10y vs base)                                                   min corr = 0.999958   PASS
+                                               R4 team SMM: initial mortgage rate = HW3                                  S10(0) 4.4702% + s 2.3664% = 6.8366%   PASS
+                                                  R5 team SMM: control C OAS vs HW3 LMM                          109.57 (1.34) vs 110.93 (1.44) bp, z = -0.70   PASS
+[done] 924s

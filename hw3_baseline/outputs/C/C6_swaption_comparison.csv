@@ -1,0 +1,12 @@
+item,value,se
+ATM strike K = S(0) (%),4.249947669842205,
+annuity A(0) (curve),4.357949822653141,
+"annuity E[D(0,1)A(1)] (MC)",4.357772467404223,0.00028903920256325794
+payer price per 1 notional (MC),0.01472277590035645,0.0002906796832240087
+receiver price (MC),0.014685100328666517,0.00020651980934969816
+payer - receiver (parity: 0 at ATM),3.767557168993283e-05,9.042390408672981e-05
+MC implied normal vol (bp) [Bachelier ATM: V = A0 sigma sqrt(T/2pi)],84.68322916674086,1.6719465401886884
+frozen-weight (Rebonato) model vol (bp),84.8795402879035,
+market quote 1Yx5Y (bp),85.7,
+MC - frozen weight (bp),-0.19631112116263694,1.6719465401886884
+MC - market (bp),-1.0167708332591445,1.6719465401886884
