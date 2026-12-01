@@ -42,7 +42,7 @@ The team rate paths (`capstone_mbs_path_handoff/`, 573 MB) are not in the reposi
 | `io_po/` | IO/PO component: `wac_sweep.py` (sweep and checks), `hedge.py` (vega-hedge notionals) |
 | `examples/` | IO/PO usage example |
 | `config/` | Fitted prepayment parameters for every variant; run configuration |
-| `data/` | HW1 Recursion query CSVs and the HW1 Bloomberg workbook |
+| `data/` | HW1 Recursion query CSVs, the HW1 Bloomberg workbook, and `handoff_metadata/` (settings, scenarios and vol recalibration from the team path handoff) |
 | `outputs/calibration/` | Fitted parameters with standard errors, RMSE by data set, figures |
 | `outputs/validation/` | All checks (`checks_summary.csv`), rates-path acceptance, parameter recovery, data reconciliation |
 | `outputs/valuation/` | Pass-through risk by rates model and prepayment model, incentive and WAC sweeps, prepayment-parameter risk, scramble check |
