@@ -1,0 +1,9 @@
+/.venv/
+/data/
+/outputs/
+/build/
+*.egg-info/
+*.so
+*.pyd
+/src/rates_engine/_kernels.c
+/src/rates_engine/cache/
