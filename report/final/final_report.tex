@@ -147,7 +147,7 @@ V3 & Holdout RMSE, Q66377 (C / E1 / E2) & 0.81 / 1.73 / 0.86 CPR pts & \pass \\
 V4 & Recursion universes agree on 5 exact bucket overlaps & max $|\Delta$CPR$|$ 0.09 pts; identical loan-month counts & \pass \\
 V5 & Pool A (FN MA5166) 1Y CPR vs Bloomberg BAM 11.7\% & E2 14.3 (+2.6); C 18.8 (+7.1) & \pass \\
 R1--R5 & Rates paths, each of HW3 LMM / team LMM / team SMM: martingale, annuity, common draws, $R_{mort}(0)$, control OAS & 15/15; HW3 LMM tested against its Monte Carlo SE; team models (single scramble) against absolute tolerances, e.g.\ team SMM annuity error $-$0.0078 pts & \pass \\
-IO/PO & IO + PO = PT in price and vega; PT matches the prepayment module's sweep & max errors 2.8e$-$14 pts (price), 3.2e$-$16 (vega), 5.7e$-$14 vs PT sweep & \pass \\
+IO/PO & IO + PO = PT in price and vega; PT matches the prepayment module's sweep & max errors 5.3e$-$13 pts (price), 6.3e$-$16 (vega); vs PT sweep 8.5e$-$14 (price), 1.4e$-$15 (vega) & \pass \\
 \bottomrule
 \end{tabularx}
 \caption{\label{tab:val}Validation summary (\texttt{outputs/validation/checks\_summary.csv}, \texttt{outputs/io\_po/io\_po\_checks.csv}).}
