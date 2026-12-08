@@ -18,7 +18,7 @@ The project extends the Homework 3 OAS machine without changing it. `hw3_baselin
 
 Python 3.10+; `pip install -r requirements.txt`. Run every command from the repository root.
 
-The team rate paths (`capstone_mbs_path_handoff/`, 573 MB) are not in the repository. Put the folder in the repository root to rerun the team-model results. The HW3 LMM results and the unit tests run without it.
+The team rate paths (`capstone_mbs_path_handoff/`, 573 MB) are not in the repository; they are published as the [`handoff-v1` release](https://github.com/aryannj27/mbs-oas-capstone-2026/releases/tag/handoff-v1) (255 MB zip). Run `python get_handoff.py` to download, verify (SHA-256) and unzip them into the repository root, where the team-model commands expect them. The HW3 LMM results and the unit tests run without it.
 
 ## How to run
 
@@ -43,6 +43,7 @@ The individual modules below are what `main.py` calls; each can also be run on i
 | Path | Contents |
 |---|---|
 | `main.py` | Single entry point for the whole package |
+| `get_handoff.py` | Downloads the team rate-path handoff from the `handoff-v1` release |
 | `hw3_baseline/` | HW3 OAS machine, unchanged (control) |
 | `prepay_capstone/` | Prepayment component (modules listed below) |
 | `io_po/` | IO/PO component: `wac_sweep.py` (sweep and checks), `hedge.py` (vega-hedge notionals) |
