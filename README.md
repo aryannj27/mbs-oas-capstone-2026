@@ -18,7 +18,34 @@ The project extends the Homework 3 OAS machine without changing it. `hw3_baselin
 
 Python 3.10+; `pip install -r requirements.txt`. Run every command from the repository root.
 
-The team rate paths (`capstone_mbs_path_handoff/`, 573 MB) are not in the repository. Put the folder in the repository root to rerun the team-model results. The HW3 LMM results and the unit tests run without it.
+### Team rate paths (handoff)
+
+The team rate paths (`capstone_mbs_path_handoff/`, 573 MB) are not in the repository; they are published as the [`handoff-v1` release](https://github.com/aryannj27/mbs-oas-capstone-2026/releases/tag/handoff-v1) (255 MB zip). The HW3 LMM results and the unit tests run without them.
+
+To put them in the repository root, run from the root:
+
+```
+python get_handoff.py
+```
+
+This downloads the zip, checks its SHA-256 and unzips it, giving:
+
+```
+mbs-oas-capstone-2026/
+└── capstone_mbs_path_handoff/
+    ├── settings.json, scenarios.csv, vol_recalibration.csv
+    ├── LMM/  base/  curve_plus_1bp/  curve_minus_1bp/  vol_plus_1bp/  vol_minus_1bp/
+    └── SMM/  (same five scenarios; each holds Dp.csv, Dm.csv, Sp.csv, Sm.csv, s10_0.csv)
+```
+
+Options:
+
+| Command | Use |
+|---|---|
+| `python get_handoff.py --zip path/to/capstone_mbs_path_handoff.zip` | Use a zip you already downloaded (still verified) |
+| `python get_handoff.py --force` | Replace an existing `capstone_mbs_path_handoff/` |
+
+Without the script: download `capstone_mbs_path_handoff.zip` from the release page and unzip it in the repository root, so the folder sits next to `main.py`. The folder is in `.gitignore`, so it is never committed.
 
 ## How to run
 
@@ -43,6 +70,7 @@ The individual modules below are what `main.py` calls; each can also be run on i
 | Path | Contents |
 |---|---|
 | `main.py` | Single entry point for the whole package |
+| `get_handoff.py` | Downloads the team rate-path handoff from the `handoff-v1` release |
 | `hw3_baseline/` | HW3 OAS machine, unchanged (control) |
 | `prepay_capstone/` | Prepayment component (modules listed below) |
 | `io_po/` | IO/PO component: `wac_sweep.py` (sweep and checks), `hedge.py` (vega-hedge notionals) |
