@@ -3,13 +3,14 @@
 **Team:** Aryan Chatterjee (rates engine), Aryan Jha (prepayment model), Nav Pathak (IO/PO strips)
 **Course:** MBS, Fordham Gabelli MS Quantitative Finance, Fall 2026
 **Valuation date:** 2026-08-31
-**Milestone 2 report:** `report/milestone2/milestone2_team.pdf`
+**Final report:** `report/final/final_report.pdf` (Milestone 2 report: `report/milestone2/milestone2_team.pdf`)
+**AI collaboration log:** `AI_COLLABORATION_LOG.md` · **Contribution statement:** `CONTRIBUTIONS.md`
 
 The project extends the Homework 3 OAS machine without changing it. `hw3_baseline/` is the HW3 code exactly as submitted; it is imported, never edited, and is the control for every comparison. Each team member adds a separate component.
 
 | Component | Owner | Location | What it does |
 |---|---|---|---|
-| Rates engine: LMM and co-terminal SMM | Aryan Chatterjee | path handoff (see below); engine code to be added for the final package | LMM and co-terminal SMM calibrated to 207 ATM SOFR swaption quotes with a hybrid Monte Carlo method; five path sets per model (base, curve ±1bp, vol ±1bp with recalibration) on common scrambled Sobol points |
+| Rates engine: LMM and co-terminal SMM | Aryan Chatterjee | path handoff (see below); engine code maintained by A. Chatterjee | LMM and co-terminal SMM calibrated to 207 ATM SOFR swaption quotes with a hybrid Monte Carlo method; five path sets per model (base, curve ±1bp, vol ±1bp with recalibration) on common scrambled Sobol points |
 | Prepayment model | Aryan Jha | `prepay_capstone/` | HW3 prepayment model calibrated to HW1 Recursion data with a seasoning extension; validation; pass-through valuation, risk and prepayment-parameter sensitivities on every rates model |
 | IO/PO strips | Nav Pathak | `io_po/` | IO and PO strips on the shared paths and prepayment model: price, DV01, Vega01 and swaption vega-hedge notionals across a WAC sweep, LMM vs SMM |
 
@@ -21,8 +22,12 @@ The team rate paths (`capstone_mbs_path_handoff/`, 573 MB) are not in the reposi
 
 ## How to run
 
+The individual modules below are what `main.py` calls; each can also be run on its own.
+
+
 | Command | What it does | Time |
 |---|---|---|
+| `python main.py` | **Single entry point:** runs every component in order (prepayment, IO/PO/PT prepayment risk, IO/PO sweep, vega hedges); writes `outputs/run_summary.json`. `--quick` for a fast test, `--scramble-check` to add the scramble test, `--rates <folder>` for the handoff location | ~20 min |
 | `python -m pytest -q` | Unit tests | seconds |
 | `python -m prepay_capstone.main --rates capstone_mbs_path_handoff --models LMM,SMM` | Calibration, validation, pass-through risk and incentive sweeps on the HW3 LMM, team LMM and team SMM | ~15 min |
 | `python -m prepay_capstone.main` | Same, HW3 LMM only (no handoff needed) | ~8 min |
@@ -37,6 +42,7 @@ The team rate paths (`capstone_mbs_path_handoff/`, 573 MB) are not in the reposi
 
 | Path | Contents |
 |---|---|
+| `main.py` | Single entry point for the whole package |
 | `hw3_baseline/` | HW3 OAS machine, unchanged (control) |
 | `prepay_capstone/` | Prepayment component (modules listed below) |
 | `io_po/` | IO/PO component: `wac_sweep.py` (sweep and checks), `hedge.py` (vega-hedge notionals) |
@@ -47,6 +53,7 @@ The team rate paths (`capstone_mbs_path_handoff/`, 573 MB) are not in the reposi
 | `outputs/validation/` | All checks (`checks_summary.csv`), rates-path acceptance, parameter recovery, data reconciliation |
 | `outputs/valuation/` | Pass-through risk by rates model and prepayment model, incentive and WAC sweeps, prepayment-parameter risk, scramble check |
 | `outputs/io_po/` | IO/PO sweep, hedge notionals, LMM−SMM gaps, checks and figures |
+| `report/final/` | Final report (Milestone 3): PDF, LaTeX source and figures |
 | `report/milestone2/` | Milestone 2 report: PDF, LaTeX source and figures |
 | `report/chatterjee_interface.pdf` | Specification of the rates-path interface |
 | `tests/` | Unit tests |
@@ -62,7 +69,7 @@ Modules in `prepay_capstone/`:
 | `paths_ext.py` | Rates-path layer: HW3 antithetic paths, team handoff (CSV), Sobol scrambles; across-scramble statistics |
 | `valuation.py` | Pricing, OAS, DV01, Vega01, prepayment sensitivities, incentive and WAC sweeps; IO/PO cash-flow schedule |
 | `wac_sweep.py`, `strip_prepay_risk.py`, `scramble_check.py` | Pass-through WAC sweep; IO/PO/PT prepayment-parameter risk; scramble test |
-| `main.py` | Pipeline entry point |
+| `main.py` | Prepayment pipeline (step 1 of the top-level `main.py`) |
 
 ## Models and conventions
 

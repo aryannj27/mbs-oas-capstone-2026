@@ -1,0 +1,325 @@
+\documentclass[11pt]{article}
+\usepackage[margin=1in]{geometry}
+\usepackage[T1]{fontenc}\usepackage{lmodern}\usepackage{microtype}
+\usepackage{float}\usepackage{graphicx,booktabs,tabularx,amsmath,array,enumitem,caption,needspace,multirow}
+\usepackage[hidelinks]{hyperref}
+\captionsetup{font=small,labelfont=bf}
+\setlist{itemsep=1pt,topsep=3pt}
+\newcommand{\pass}{Pass}
+\renewcommand{\topfraction}{0.9}\renewcommand{\bottomfraction}{0.8}\renewcommand{\textfraction}{0.07}
+\renewcommand{\floatpagefraction}{0.85}\setcounter{topnumber}{3}\setcounter{bottomnumber}{2}\setcounter{totalnumber}{4}
+
+\title{MBS OAS Capstone \\[4pt] \large Final Report (Milestone 3)}
+\author{Aryan Chatterjee \qquad Aryan Jha \qquad Nav Pathak\\[2pt] \normalsize Gabelli School of Business, Fordham University}
+\date{December 7, 2026}
+
+\begin{document}
+\maketitle
+
+\begin{abstract}
+\noindent We report the final package of a three-part extension of the Homework 3 OAS machine for agency pass-throughs, IO and
+PO strips, valued on 2026-08-31. (i) A LIBOR Market Model and a co-terminal Swap Market Model are calibrated to 207 ATM SOFR swaption
+quotes with a hybrid Monte Carlo method and deliver five path sets each (base, curve $\pm$1bp, vol $\pm$1bp with recalibration) on
+common scrambled Sobol draws. (ii) The HW3 prepayment model is calibrated to HW1 Recursion data, with a data-supported seasoning
+extension. (iii) IO and PO strips are valued on the shared rates paths and prepayment model. Every extension is compared to the
+unchanged HW3 control under aligned assumptions and common random numbers; all 24 prepayment and rates-path checks and all IO/PO
+additivity checks pass.
+
+Results are reported for the empirically calibrated prepayment model (E2); the HW3 model (C), whose parameters come from HW3's
+synthetic panel, is kept only as the required baseline. Against that baseline E2 lowers the pass-through OAS by about 15bp and DV01 by
+21--22\% under every rates model, while switching between the LMM and SMM moves OAS by less than 0.5bp and DV01 by about 2.5\%
+(significance to be assessed across independent Sobol scrambles). Pass-through Vega01 traces a smile across WAC, peaking near the
+money at $-$0.040, with LMM and SMM within 0.0015. Prepayment-parameter risk is concentrated in the strips: at the pool a +10\% refinance
+response moves the IO by $-$0.97 and the PO by +0.85 points but the pass-through by only $-$0.12, a +10\% turnover moves them by
+$-$0.60 / +0.71 / +0.11, and these sensitivities differ by less than 0.01 points between the LMM and SMM.
+\end{abstract}
+
+\section{Architecture and integration}
+\textbf{Extension, not rebuild.} The HW3 machine is kept unchanged as the control and imported, never edited. Each member adds a
+separate component; the interfaces are files and functions, not shared mutable code.
+
+\begin{table}[!htbp]\centering\small
+\begin{tabularx}{\textwidth}{@{}l>{\raggedright\arraybackslash}p{4.3cm}X@{}}
+\toprule
+Component (owner) & Interface & Content \\
+\midrule
+Rates engine (Chatterjee) & \nolinkurl{capstone_mbs_path_handoff/} \nolinkurl{{LMM,SMM}/<scenario>/} & 4096 scrambled-Sobol paths per scenario (30Y Brownian bridge, seed 20261116), common to all scenarios and both models, monthly to 30Y: deflator $D(0,t_m)$, rolling 10Y par rate $S_{10}(t_m)$ (annual 30/360), $S_{10}(0)$; scenarios base, curve $\pm$1bp (60 synthetic semiannual par quotes), vol $\pm$1bp (207 quotes, hybrid recalibration). \\
+Prepayment (Jha) & \nolinkurl{prepay_capstone/model.py::cpr_paths}, \nolinkurl{config/prepay_params_capstone.csv} & CPR per path and month for C, E1, E2 (+ robustness variants); \texttt{paths\_ext.py} loads any rates model; \texttt{valuation.py} prices, risks and sweeps; \texttt{pass\_through\_schedule} returns IO/PO/PT cash flows. \\
+IO/PO (Pathak) & \texttt{io\_po/wac\_sweep.py}, \texttt{io\_po/hedge.py} & IO = investor interest, PO = scheduled + prepaid principal; price, DV01, Vega01 and swaption hedge notionals across the WAC sweep, LMM vs SMM and C vs E2. \\
+\bottomrule
+\end{tabularx}
+\caption{Components and interfaces.}
+\end{table}
+\vspace{-4pt}
+\textbf{Entry point:} \texttt{python main.py} runs every component in order (Section~\ref{sec:repro}); unit tests \texttt{python -m pytest -q}.
+
+\textbf{Aligned assumptions across all comparisons.} Valuation date 2026-08-31; HW3 production SOFR curve with 30--50Y tail; 7.25\%
+note, 6\% coupon, 360 months; prices per 100 face; DV01 = $[V(\text{curve}-1\text{bp})-V(\text{curve}+1\text{bp})]/2$ on synthetic par
+quotes with vol parameters fixed; Vega01 = $[V(\text{vol}+1)-V(\text{vol}-1)]/2$ after recalibration; OAS solved to price 100 on the base
+paths and held fixed for all bumps; every bump is differenced path by path. \textbf{Mortgage rate:} $R_{mort}=S_{10}+s$. The team
+$S_{10}$ uses an annual 30/360 fixed leg and starts at 4.4702\%; HW3 uses quarterly legs (4.3366\%). We verified the gap is pure
+convention (the annual 30/360 par rate on the HW3 curve equals 4.470213\% to $10^{-12}$) and set $s$ = 2.3664\% for the team models so
+that $R_{mort}(0)$ = 6.8366\% in every rates model; differences across models therefore reflect dynamics, not a 13bp incentive shift.
+
+\textbf{Statistical inference.} The two sampling schemes need different error estimates. The HW3 LMM uses pseudo-random antithetic
+pairs; the pairs are i.i.d., so standard errors come from the pair averages as in HW3. The team LMM and SMM use scrambled Sobol points,
+which are deliberately \emph{not} independent: they fill the space evenly, so the dispersion across the paths of one point set says
+nothing about the error of its mean. Valid errors require $R$ independent scrambles of the whole run, with the estimate taken as the
+mean over scrambles and the SE as the standard deviation of the scramble means over $\sqrt{R}$ (randomized QMC); paired differences
+(bumps, LMM$-$SMM, C$-$E2) are formed within each scramble on common points before averaging. The current handoff is a single
+scramble, so team-model results below are point estimates without standard errors, acceptance checks on the team paths use absolute
+tolerances, and statements about the significance of rates-model gaps are deferred until independent scrambles are delivered. The
+loader already accepts \texttt{scramble\_<k>/} folders and then switches to across-scramble errors automatically.
+
+\section{Rates engine: LMM and co-terminal SMM (Chatterjee)}
+\textbf{Models.} LMM on quarterly SOFR forwards with a Rebonato abcd envelope, maturity spline and deformed-PCA3 correlation;
+co-terminal SMM on an annual grid to the same 50Y terminal date, with the same envelope, maturity-spline and deformed-PCA3 forms estimated independently. Both are simulated under the spot measure with scrambled Sobol
+points and a Brownian bridge. \textbf{Calibration.} Both models are fitted to the same 207 ATM normal-vol quotes. The frozen-weight
+(Rebonato) approximation fits both, but under Monte Carlo repricing the SMM's error rises to 2.958bp RMSE (max 11.33\%), so the SMM is
+calibrated with a \emph{hybrid} method: Monte Carlo residuals with frozen-weight Jacobians.
+
+\begin{table}[!htbp]\centering\small
+\resizebox{\textwidth}{!}{\begin{tabular}{@{}llrrrl@{}}\toprule
+Method & Model & Calibration RMSE (bp) & Validation RMSE (bp) & Max rel.\ error & Note \\\midrule
+Frozen-weight & LMM & 0.882 & 1.377 (MC) & 5.46\% & approximation accurate for LMM \\
+Frozen-weight & SMM & 0.797 & 2.958 (MC) & 11.33\% & approximation fails for SMM \\
+Hybrid MC & LMM & 1.002 & 1.008 (indep.\ scramble) & 4.20\% & \\
+Hybrid MC & SMM & 0.714 & 0.769 (indep.\ scramble) & 3.48\% & 13.5$\times$ faster than full-MC Jacobian \\
+\bottomrule\end{tabular}}
+\caption{Rates-model calibration and out-of-sample validation (207 quotes). Sobol + Brownian bridge is 17.2$\times$ faster than plain MC
+at equal precision (0.340s vs 5.840s per surface). Vol $\pm$1bp recalibrations for the MBS paths: LMM RMSE 1.008 / 0.995bp, SMM
+0.712 / 0.716bp (\texttt{vol\_recalibration.csv}).}
+\end{table}
+
+\textbf{Stability.} Correlation parameters are weakly identified in both models, but the SMM's implied correlation matrix is far more
+stable under quote perturbations (1bp shocks: median relative Frobenius change 0.11\% vs 2.79\% for the LMM; 2bp shocks: median
+parameter change 9.9\% vs 22.9\%). \textbf{Path acceptance (run on the MBS side, Table~4):} discount martingale at all 360 dates, fixed
+annuity vs exact (errors +0.0083 and $-$0.0078 pts on a price of 118.34), common draws across the five sets (min correlation of $S_{10}(10\text{y})$ with
+base $>$ 0.99995), $R_{mort}(0)$, and a cross-check of the control OAS on the team LMM against the HW3 LMM (109.30 vs 110.93bp,
+a 1.6bp difference against an HW3 Monte Carlo SE of 1.44bp).
+
+\section{Prepayment model: empirical calibration (Jha)}
+\textbf{Data (HW1, Recursion, FNM30, factor dates 2020-01 to 2026-10, New Issue = N).} Fit: Q66409 S-curve (50bp buckets, LTV cells
+summed, balance-weighted CPR); Q66386 turnover seasoning ($I<-100$bp, ages 0--36); Q66375 refinance seasoning ($I\in(25,150]$bp, ages
+0--36). Holdout: Q66377 25bp buckets at incentives not in the fit set. Refi incentive = note rate $-$ prior-month PMMS 30Y, the same
+form as the model's $I=\text{WAC}-R_{mort}$. Equal weight per data set (cells hold $10^7$--$10^8$ loan-months, so residuals are
+specification error); loan-month weights as robustness. Burnout is not identified by aggregated cells, so $\beta$=0 in E1/E2 with the
+HW3 $\beta$ as a bracket.
+
+\textbf{Model change supported by the data.} HW1 age curves show turnover already $\sim$2.7\% at age 0 and refinancing rising from 3.8\% to
+35\% within a year, which one 30-month ramp cannot produce. E2 separates the ramps:
+$\text{CPR} = S_t(a)\,\text{CPR}_{turn} + S_r(a)\,H\,\lambda\,G(I)$, $S_t = f_t+(1-f_t)\min(1,a/M_t)$, $S_r=\min(1,a/M_r)$, which nests HW3
+($f_t$=0, $M_t$=$M_r$=30).
+
+\begin{table}[!htbp]\centering\small
+\resizebox{\textwidth}{!}{\begin{tabular}{@{}lrrrr|lrrr@{}}\toprule
+Parameter & C & E1 & E2 & E2 (lm wts) & RMSE, CPR pts & C & E1 & E2 \\\midrule
+CPR$_{turn}$ & 0.0510 & 0.0592 & 0.0559 & 0.0538 & S-curve (fit) & 2.15 & 1.14 & 1.16 \\
+$\lambda$ = CPR$_{max}$ & 0.4116 & 0.3609 & 0.3535 & 0.3616 & holdout (Q66377) & 0.81 & 1.73 & 0.86 \\
+$I^*$ (bp) & 45.7 & 31.5 & 50.2 & 52.5 & turnover seasoning & 1.94 & 1.83 & 0.79 \\
+$\gamma$ & 200.7 & 207.1 & 405.2 & 373.1 & refi seasoning & 12.56 & 12.63 & 2.15 \\
+$\beta$ & 8.12 & 0 & 0 & 0 & turnover, ages 0--60 & 1.52 & 1.58 & 0.69 \\
+$f_t$ / $M_t$ / $M_r$ (m) & 0 / 30 / 30 & 0 / 30 / 30 & 0.38 / 12.2 / 9.3 & 0 / 10.7 / 8.6 & refi, ages 0--60 & 10.04 & 10.13 & 2.63 \\
+\bottomrule\end{tabular}}
+\caption{Fitted parameters and RMSE by data set (ages 37--60 are out of sample). E1 refits the HW3 form to the S-curve only; E2 refits
+jointly with the seasoning extension. Standard errors and diagnostics: \texttt{outputs/calibration/fit\_diagnostics.csv}.}
+\end{table}
+
+\begin{figure}[!htbp]\centering
+\includegraphics[width=\textwidth]{figs/calibration_fit.png}
+\caption{Fit to HW1 data. Left: S-curve and holdout. Middle/right: seasoning curves (shaded ages out of sample). The HW3 30-month ramp
+(C, E1) misses the fast refinance seasoning.}
+\end{figure}
+
+\section{Validation: checks against baselines and benchmarks}
+Table~\ref{tab:val} collects the checks. V1 establishes that the extended code reproduces the HW3 control exactly, so every
+difference reported below is attributable to the extensions; V2--V5 test the prepayment calibration against known parameters, held-out
+data, the consistency of the data universes and an external projection; R1--R5 accept each rates model's path sets before use; the
+IO/PO checks confirm that the strips add up to the pass-through priced independently by the prepayment module.
+
+\begin{table}[!htbp]\centering\small
+\begin{tabularx}{\textwidth}{@{}l>{\raggedright\arraybackslash}X>{\raggedright\arraybackslash}p{6.2cm}l@{}}
+\toprule
+ID & Check & Result & \\\midrule
+V1 & Extended code with HW3 settings reproduces HW3 (CPR function; price, SE, OAS; published OAS/DV01/Vega01) & max $|\Delta$CPR$|$ 1.1e$-$16; $|\Delta P|$ = 0; 110.9304bp, 0.05480, $-$0.03253 reproduced & \pass \\
+V2 & Fitter recovers known parameters (noise-free; 200 noisy replications) & max rel.\ error 7.3e$-$16; MC sd / reported SE 0.86--1.29 & \pass \\
+V3 & Holdout RMSE, Q66377 (C / E1 / E2) & 0.81 / 1.73 / 0.86 CPR pts & \pass \\
+V4 & Recursion universes agree on 5 exact bucket overlaps & max $|\Delta$CPR$|$ 0.09 pts; identical loan-month counts & \pass \\
+V5 & Pool A (FN MA5166) 1Y CPR vs Bloomberg BAM 11.7\% & E2 14.3 (+2.6); C 18.8 (+7.1) & \pass \\
+R1--R5 & Rates paths, each of HW3 LMM / team LMM / team SMM: martingale, annuity, common draws, $R_{mort}(0)$, control OAS & 15/15; HW3 LMM tested against its Monte Carlo SE; team models (single scramble) against absolute tolerances, e.g.\ team SMM annuity error $-$0.0078 pts & \pass \\
+IO/PO & IO + PO = PT in price and vega; PT matches the prepayment module's sweep & max errors 2.8e$-$14 pts (price), 3.2e$-$16 (vega), 5.7e$-$14 vs PT sweep & \pass \\
+\bottomrule
+\end{tabularx}
+\caption{\label{tab:val}Validation summary (\texttt{outputs/validation/checks\_summary.csv}, \texttt{outputs/io\_po/io\_po\_checks.csv}).}
+\end{table}
+
+\section{Integrated results: pass-through (Jha, on Chatterjee's paths)}
+\begin{table}[!htbp]\centering\small
+\resizebox{\textwidth}{!}{\begin{tabular}{@{}llrrrrrr@{}}\toprule
+Rates model & Prepay model & OAS bp & WAL & DV01 & Vega01 & $\Delta P$, $\lambda$ +10\% & $\Delta P$, turnover +10\% \\\midrule
+HW3 LMM & C & 110.9 (1.4) & 6.55 & 0.0548 & $-$0.0325 & $-$0.132 & +0.090 \\
+HW3 LMM & E2 & 95.2 (1.8) & 5.60 & 0.0431 & $-$0.0374 & $-$0.118 & +0.105 \\
+team LMM & C & 109.3 & 6.59 & 0.0550 & $-$0.0340 & $-$0.138 & +0.089 \\
+team LMM & E1 & 104.6 & 5.83 & 0.0485 & $-$0.0385 & $-$0.093 & +0.107 \\
+team LMM & E2 & 93.7 & 5.63 & 0.0430 & $-$0.0391 & $-$0.120 & +0.106 \\
+team SMM & C & 109.6 & 6.61 & 0.0539 & $-$0.0350 & $-$0.136 & +0.090 \\
+team SMM & E1 & 104.8 & 5.85 & 0.0472 & $-$0.0394 & $-$0.090 & +0.109 \\
+team SMM & E2 & 94.2 & 5.67 & 0.0418 & $-$0.0400 & $-$0.117 & +0.107 \\
+\bottomrule\end{tabular}}
+\caption{6\% pass-through at price 100 on the base curve; risk at each model's own OAS. HW3 LMM (i.i.d.\ antithetic pairs): OAS SE in
+parentheses, SEs of DV01 $\le$ 0.0003, Vega01 $\le$ 0.0008, prepayment bumps $\le$ 0.004 (paired). Team LMM/SMM (one Sobol scramble):
+point estimates; on common Sobol points SMM$-$LMM is +0.26 / +0.22 / +0.44bp in OAS for C / E1 / E2 and $-$0.0011 to $-$0.0013 in DV01
+($\approx-$2.5\%), with errors pending independent scrambles.}
+\end{table}
+
+\textbf{Baseline.} C is the HW3 model with parameters fitted to HW3's synthetic panel. The capstone rules make it the control, so it
+appears in Table~5 as the reference point; no conclusions are drawn from its own behaviour. \textbf{Decomposition.} The calibration alone (C$\rightarrow$E1) lowers OAS by 4--5bp; the seasoning extension (E1$\rightarrow$E2) by a further 11bp, because year-1 CPR rises (refinancing seasons in $\sim$9 months, not 30). Restoring HW3 burnout on E2 moves OAS by
+$\sim$10bp, the largest unresolved prepayment uncertainty. \textbf{Prepayment sensitivities vs incentive} (frozen-path translations,
+OAS fixed): +10\% $\lambda$ costs 0.006 pts at $-$200bp and 1.16 pts at +550bp; turnover helps discounts (+0.45 pts at $-$200bp), hurts
+premiums and crosses zero near +150bp; these curves are identical across the three rates models (\texttt{rates\_x\_prepay\_sweep.png}).
+
+\begin{figure}[!htbp]\centering
+\includegraphics[width=0.85\textwidth]{figs/wac_sweep.png}
+\caption{WAC sweep (rates paths, prepayment model and OAS fixed; coupon = WAC $-$ 1.25\%): price, duration and parallel Vega01 for C
+(dotted) and E2 (solid) on the three rates models. Vega01 peaks near the money ($-$0.0384 / $-$0.0401 / $-$0.0406 at WAC 7.0\% for HW3
+LMM / team LMM / team SMM, E2) and decays toward both wings. C (dotted) is shown as the baseline only.}
+\end{figure}
+
+\section{Integrated results: IO and PO strips (Pathak)}
+IO = investor interest and PO = scheduled + prepaid principal from the shared schedule, priced at the pass-through's OAS so that
+IO + PO = PT at every point. The WAC sweep covers 4.50--9.50\% on the team LMM and SMM with E2 (and C as baseline).
+
+\begin{table}[!htbp]\centering\small
+\resizebox{\textwidth}{!}{\begin{tabular}{@{}llrrrrrrrr@{}}\toprule
+& & \multicolumn{4}{c}{team LMM} & \multicolumn{4}{c}{team SMM} \\
+Prepay & Strip & Price & DV01 & Eff.\ dur & Vega01 & Price & DV01 & Eff.\ dur & Vega01 \\\midrule
+E2 & IO & 24.37 & $-$0.0910 & $-$37.4 & $-$0.0413 & 24.56 & $-$0.0929 & $-$37.8 & $-$0.0482 \\
+E2 & PO & 75.63 & 0.1340 & 17.7 & +0.0022 & 75.44 & 0.1346 & 17.8 & +0.0082 \\
+\bottomrule\end{tabular}}
+\caption{Strips at the pool (WAC 7.25\%); one Sobol scramble, point estimates.}
+\end{table}
+
+\textbf{Findings.} (i) The IO has an effective duration of about $-$37 years and the PO about +18 years at the pool: faster refinancing
+in falling-rate paths cuts the IO's interest stream and accelerates the PO's discounted principal. (ii) The IO is short vega
+($-$0.041 / $-$0.048 on LMM / SMM) while the PO's vega is small at this WAC (+0.002 / +0.008), so almost all of the pass-through's vega
+sits in the IO here. The PO's vega is small only because the pool lies near the S-curve midpoint, where it changes sign; 25bp of WAC either way it is about $\pm$0.02--0.03. (iii) Rates-model gaps are concentrated in the strips: the LMM$-$SMM Vega01 gap at the pool is 0.0069 for the
+IO and $-$0.0060 for the PO but under 0.001 for the pass-through, because the IO and PO gaps offset.
+
+\textbf{Is the largest gap real?} The largest LMM$-$SMM hedge-notional gap for E2 is the IO at the pool: 1.149 (LMM) vs 1.341 (SMM),
+a gap of $-$0.192 (PO +0.167, PT $-$0.026). With one Sobol scramble its error cannot be estimated from the paths. As an indicative
+check we priced the same point on the HW3 LMM driven exactly like the team paths (2048 scrambled Sobol points plus antithetic
+partners, 30Y Brownian bridge, vol $\pm$1bp recalibrations) over 10 independent scrambles. Across scrambles the IO hedge notional ranges
+1.079--1.094 (5th--95th percentile; s.d.\ 0.006), the PO $-$0.000--0.022 (s.d.\ 0.008) and the PT 1.089--1.107 (s.d.\ 0.007). The IO
+and PO gaps are about 34 and 21 single-scramble standard deviations, so scramble noise is very unlikely to explain them; the PT gap
+(about 4 s.d.) is marginal. This uses a stand-in model, so the definitive test is the 200-scramble run on the team LMM and SMM
+(\texttt{prepay\_capstone/scramble\_check.py}): it records the per-scramble hedge notionals of both models, checks whether their
+5th--95th percentile ranges overlap, and tests the paired gap on common points against its across-scramble error.
+
+\begin{figure}[!htbp]\centering
+\includegraphics[width=0.9\textwidth]{figs/vega_io_po_with_scurve.png}
+\caption{IO/PO/PT Vega01 across the WAC sweep (team LMM solid, team SMM dashed) with the S-curve beneath; right panel E2, left
+panel the C baseline. The IO/PO vegas switch sign around the S-curve midpoint $I^*$.}
+\end{figure}
+
+\begin{figure}[!htbp]\centering
+\includegraphics[width=\textwidth]{figs/hedge_discrepancy_lmm_minus_smm.png}
+\caption{LMM$-$SMM hedge-notional discrepancy (ATM 3Y$\times$7Y swaption, 3.591bp vega), differenced path by path on common Sobol points; point estimates from one scramble. The gap peaks
+near the money and vanishes at deep premiums; its discount-side behaviour depends on the prepayment model.}
+\end{figure}
+
+\section{Prepayment-parameter risk: pass-through, IO and PO}
+Each E2 parameter is bumped on its own, with paths and OAS fixed (the pass-through's base OAS on each rates model), and the price
+change is taken as half the up-minus-down difference on identical paths. Table~\ref{tab:prisk} gives the pool; Figure~\ref{fig:prisk}
+the WAC sweep.
+
+\begin{table}[!htbp]\centering\small
+\begin{tabular}{@{}lrrrrrr@{}}\toprule
+& \multicolumn{3}{c}{team LMM} & \multicolumn{3}{c}{team SMM} \\
+Bump (E2) & IO & PO & PT & IO & PO & PT \\\midrule
+turnover CPR$_{turn}$ +10\% & $-$0.600 & +0.706 & +0.106 & $-$0.607 & +0.715 & +0.107 \\
+refi response $\lambda$ = CPR$_{max}$ +10\% & $-$0.966 & +0.846 & $-$0.120 & $-$0.959 & +0.842 & $-$0.117 \\
+refi threshold $I^*$ +10bp & +1.022 & $-$1.004 & +0.019 & +1.024 & $-$1.007 & +0.016 \\
+S-curve steepness $\gamma$ +10\% & +0.061 & $-$0.086 & $-$0.024 & +0.068 & $-$0.092 & $-$0.024 \\
+refi seasoning ramp $M_r$ +3 months & +0.422 & $-$0.400 & +0.022 & +0.424 & $-$0.402 & +0.021 \\
+\bottomrule\end{tabular}
+\caption{\label{tab:prisk}Price change (pts per 100 face) per +1 bump at the pool (WAC 7.25\%; IO 24.4 / 24.6, PO 75.6 / 75.4, PT 100).
+One Sobol scramble: point estimates. PT values reproduce Table~5.}
+\end{table}
+
+\begin{figure}[!htbp]\centering
+\includegraphics[width=\textwidth]{figs/strip_prepay_risk.png}
+\caption{\label{fig:prisk}Prepayment-parameter risk across WAC (coupon = WAC $-$ 1.25\%), E2 on the team LMM (solid) and SMM (dashed).}
+\end{figure}
+
+\textbf{Findings.} (i) The strips carry most of the prepayment risk, with opposite signs: a +10\% refinance response costs the IO
+0.97 points and adds 0.85 to the PO, netting to $-$0.12 for the pass-through; turnover behaves the same way ($-$0.60 / +0.71 / +0.11).
+(ii) Where refinancing switches on matters most for the strips: +10bp on $I^*$ moves the IO and PO by about $\pm$1.0 point but the
+pass-through by only 0.02, and the refinance seasoning ramp likewise nets out in the pass-through. (iii) The dominant risk changes
+across WAC: turnover dominates discounts (PT +0.51, PO +1.35 at WAC 5.0\%) and the refinance response dominates premiums (PT $-$0.39,
+IO $-$1.48 at WAC 9.0\%), where the seasoning ramp also matters (PT +0.22). (iv) Prepayment-parameter risk is almost independent of the
+rates model: LMM and SMM differ by at most 0.021 points across all parameters, products and WACs (0.009 at the pool).
+
+\section{AI collaboration: verified, corrected and rejected suggestions}
+All AI-assisted code was verified against independent numbers (HW3 published results, exact annuity prices, IO+PO=PT, Recursion
+universe overlaps, synthetic recovery). Suggestions corrected or rejected by these tests:
+\begin{enumerate}
+\item \textbf{Burnout double count (corrected).} The first E1/E2 parameter sets inherited HW3's $\beta$=8.12 on top of a $\lambda$
+fitted with $H$=1 to aggregated data; set to $\beta$=0, HW3 $\beta$ kept only as a bracket.
+\item \textbf{Wrong reconciliation buckets (corrected).} The first universe check compared non-matching buckets (Q66377's lowest bucket
+is open-ended) and showed a 7.8-pt false gap; exact unions agree to 0.1 pt.
+\item \textbf{Sweep convention (corrected).} Re-solving OAS to 100 at every incentive produced a positive price effect of faster refinancing
+for deep premiums, an artefact of forcing a premium bond to par; the primary convention holds each model's base OAS fixed.
+\item \textbf{I.i.d.\ errors on Sobol paths (corrected).} The first loader for the team handoff treated each Sobol point and its
+partner as an independent pair and reported pair-based standard errors and $t$-statistics. Sobol points are not independent, so these
+errors were invalid (flagged by the rates owner). The loader now groups by scramble and reports across-scramble errors; with a single
+scramble it reports point estimates only, and all significance statements on the team models were removed pending independent scrambles.
+\item \textbf{``Rates-model vega gap is largest in the wings'' (rejected).} An AI explanation of the IO/PO plots asserted the LMM$-$SMM
+gap is widest at the deep discount. The IO/PO check suite tested it: the gap is largest near the money (IO 0.0066--0.0069 vs $\le$0.0048
+in the wings).
+\item \textbf{``C reacts to near-term moves where the models agree'' (rejected).} An AI explanation of the C vs E2 difference in the
+rates-model gap was tested by splitting the IO vega gap by cash-flow horizon: the 0--3Y contribution is $\approx$0 for both models and
+the whole interaction comes from years 3--30. The retained explanation is the position of each S-curve at a given WAC (G = 0.069 for C
+vs 0.004 for E2 at WAC 6\%).
+\item \textbf{``The PO is vega-neutral'' (corrected).} An AI-drafted presentation title called the PO vega-neutral at the pool. The
+WAC sweep shows its vega is small there only because the pool sits where it changes sign ($\pm$0.02--0.03 at WAC $\pm$25bp); the claim
+was narrowed to the pool.
+\end{enumerate}
+The full log, with how each item was detected, is in \nolinkurl{AI_COLLABORATION_LOG.md}.
+
+\section{Limitations and next steps}
+\begin{itemize}
+\item \textbf{Statistical significance of rates-model gaps.} Team results come from one Sobol scramble and are point estimates. The
+200-scramble test at the largest gap (\texttt{scramble\_check.py}: p5/p95 overlap and paired test) and independent scrambles of all
+five path sets are the first next step; the loader already switches to across-scramble errors when \texttt{scramble\_<k>/} folders exist.
+\item \textbf{Prepayment model.} Burnout is not identified in aggregated Recursion data ($\beta=0$; restoring HW3's $\beta$ moves OAS by
+about 10bp). E2 under-predicts the $-$200 to $-$50bp incentive buckets by about 1.5 CPR points, which a turnover lock-in term would address.
+\item \textbf{Risk measures.} Key-rate durations and curve-shape vegas for the pass-through and strips, and rates risk against the current
+coupon on both models.
+\end{itemize}
+
+\section{Reproducibility}\label{sec:repro}
+Code: \url{https://github.com/aryannj27/mbs-oas-capstone-2026}. \texttt{python main.py} runs, in order: (1) prepayment calibration,
+validation V1--V5, rates-path acceptance R1--R5, pass-through valuation, risk, incentive and WAC sweeps (\texttt{prepay\_capstone.main});
+(2) IO/PO/PT prepayment-parameter risk (\texttt{strip\_prepay\_risk}); (3) the IO/PO WAC sweep and checks (\texttt{io\_po.wac\_sweep});
+(4) vega-hedge notionals and the LMM$-$SMM discrepancy (\texttt{io\_po.hedge}); optionally (5) the scramble test
+(\texttt{--scramble-check}). Steps 2--4 read the team rate paths from \nolinkurl{capstone_mbs_path_handoff/} (573\,MB, supplied
+separately); without them step 1 runs on the HW3 LMM. \texttt{--quick} runs a fast test. A full run takes about 20 minutes and writes
+every table and figure in this report to \nolinkurl{outputs/}, with a step summary in \nolinkurl{outputs/run_summary.json}.
+Configuration: \nolinkurl{config/prepay_params_capstone.csv} (fitted parameters, every variant),
+\nolinkurl{config/capstone_run_config.json}, the HW3 configuration in \nolinkurl{hw3_baseline/config/}, and the handoff settings in
+\nolinkurl{data/handoff_metadata/}. The AI collaboration log is \nolinkurl{AI_COLLABORATION_LOG.md}; the contribution statement is
+\nolinkurl{CONTRIBUTIONS.md}.
+
+\section{Contribution statement}
+\begin{itemize}
+\item \textbf{Aryan Chatterjee (rates engine).} LMM and co-terminal SMM; frozen-weight and hybrid Monte Carlo calibration to 207 ATM
+SOFR swaption quotes; Sobol and Brownian-bridge path generation; the five path sets per model and the path handoff; the rates-engine
+section; the Sobol-statistics correction, the scramble-test design and the request for prepayment-parameter risk.
+\item \textbf{Aryan Jha (prepayment model and integration).} HW1 Recursion calibration of C, E1 and E2; validation V1--V5; rates-path
+loader and acceptance tests R1--R5; pass-through valuation, risk and WAC sweeps; IO/PO/PT prepayment-parameter risk; the scramble-test
+harness; the single \texttt{main()}, repository and report assembly.
+\item \textbf{Nav Pathak (IO/PO strips).} IO and PO valuation on the shared paths; IO/PO WAC sweep, DV01, Vega01 and checks;
+swaption vega-hedge notionals and the LMM$-$SMM discrepancy analysis; the IO/PO example.
+\end{itemize}
+All three members reviewed the results and the report.
+\end{document}
